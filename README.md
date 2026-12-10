@@ -54,6 +54,9 @@ Add `http://localhost:3000` to Supabase's *Redirect URLs* if you use sign-in lin
 - Columns are stored per database. Removing a column hides it; values already entered
   in it stay stored in the records.
 - Changes save automatically. If saving fails, the status in the toolbar says so; click it to retry.
+- Contents (book icon) lists each category and its projects with a description you
+  type in. Descriptions are stored on the database row (`contents` column, added by
+  `supabase/schema.sql`) and show when you hover over those cells.
 - Toolbar layout, colours, view and sort are saved per account in the `user_settings`
   table. If that table is missing (an older setup), they are kept in the browser only:
   re-run `supabase/schema.sql` to add it. The script is safe to run again.

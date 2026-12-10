@@ -221,3 +221,36 @@ mark{background:var(--mark);color:inherit;border-radius:2px;padding:0}
 .nspace{flex:1;min-width:12px}
 .nview{color:var(--muted);margin-right:6px}
 @media (max-width:640px){.nview,.navbar .nl{display:none}#navFind{width:110px}}
+
+/* Contents panel */
+.mid{flex:1;min-height:0;display:flex}
+.mid .gridwrap{min-width:0}
+.toc{flex:none;width:360px;display:flex;flex-direction:column;border-left:1px solid var(--line2);background:var(--bg);min-height:0}
+.toch{display:flex;align-items:center;justify-content:space-between;padding:8px 10px 4px 12px}
+.toch h2{margin:0;font-size:14px}
+.tocset{display:flex;gap:8px;padding:2px 12px 6px;color:var(--muted);font-size:12px}
+.tocset label{display:flex;align-items:center;gap:4px;min-width:0;flex:1}
+.tocset select{min-width:0;flex:1;height:24px;border:1px solid var(--line2);border-radius:4px;background:var(--bg)}
+#tocQ{margin:0 12px 6px;height:26px;padding:0 8px;border:1px solid var(--line2);border-radius:4px;background:var(--bg)}
+.tocheads{display:flex;gap:6px;padding:0 12px 4px 34px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.tocheads span+span:not(:empty)::before{content:"› "}
+.toclist{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line);padding:2px 0}
+.tocrow{display:grid;grid-template-columns:20px 76px 1fr auto;align-items:center;gap:6px;padding:1px 12px 1px 8px;min-height:28px}
+.tocrow:hover{background:var(--hover)}
+.tocrow.l2{padding-left:30px;grid-template-columns:20px 54px 1fr auto}
+.tocex{width:20px;height:22px;border:0;padding:0;background:transparent;color:var(--muted);font-size:11px}
+.tocex:disabled{cursor:default}
+.toccode{border:0;background:transparent;padding:2px 4px;border-radius:3px;font-weight:600;text-align:left;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;justify-self:start}
+.tocrow.l2 .toccode{font-weight:500}
+.toccode:hover{color:var(--accent);text-decoration:underline}
+.tocdesc{min-width:0;height:24px;padding:0 6px;border:1px solid transparent;border-radius:3px;background:transparent;color:var(--ink)}
+.tocdesc:hover{border-color:var(--line2)}
+.tocdesc:focus{border-color:var(--accent);background:var(--bg);outline:none}
+.tocdesc::placeholder{color:var(--muted);opacity:.6}
+.toccnt{font-size:11px;color:var(--muted);min-width:22px;text-align:right}
+.tocempty{padding:14px 12px;color:var(--muted);margin:0}
+.tocadd{border-top:1px solid var(--line);padding:8px 12px 6px}
+.tocaddr{display:flex;gap:6px;margin-bottom:6px}
+.tocaddr input{flex:1;min-width:0;height:26px;padding:0 6px;border:1px solid var(--line2);border-radius:4px;background:var(--bg)}
+.tocadd .msg{margin:0;min-height:0;font-size:12px;color:var(--danger)}
+@media (max-width:900px){.toc{position:fixed;right:0;top:41px;bottom:31px;z-index:20;width:min(360px,100vw);box-shadow:-6px 0 18px rgba(0,0,0,.12)}}

@@ -29,6 +29,7 @@ var TOOLS={
   sortDesc:{label:'Sort Z to A',     icon:'sortDesc'},
   find:    {label:'Find',            icon:'binoc'},
   database:{label:'Database',        icon:'db'},
+  toc:     {label:'Contents (what each category and project is)', icon:'book'},
   undo:    {label:'Undo',            icon:'undo'},
   redo:    {label:'Redo',            icon:'redo'},
   exp:     {label:'Export CSV',      icon:'download'},
@@ -36,7 +37,7 @@ var TOOLS={
   status:  {label:'Row count and save status', icon:'info'},
   settings:{label:'Settings',        icon:'gear'}
 };
-var DEFAULT_ON=['view','add','copy','del','filter','sortAsc','sortDesc','find','database','spacer','status','settings'];
+var DEFAULT_ON=['view','add','copy','del','filter','sortAsc','sortDesc','find','database','toc','spacer','status','settings'];
 var COLOR_KEYS=[['bar','Toolbar background','--tb-bg'],['ink','Toolbar icons and text','--tb-ink'],['accent','Highlight (selection, buttons)','--accent'],['head','Column headings','--hd']];
 var COLOR_DEF={light:{bar:'#fbfbfc',ink:'#3c4048',accent:'#2563eb',head:'#f7f7f8'},dark:{bar:'#1b1c20',ink:'#c9ccd2',accent:'#6ea0ff',head:'#1d1f23'}};
 var OPS=[['contains','contains'],['eq','is exactly'],['starts','starts with'],['ends','ends with'],['not',"doesn't contain"],['blank','is empty'],['filled','is not empty']];
@@ -58,7 +59,8 @@ var ICONS={
   space:'<path d="M4 12h16M7 9l-3 3 3 3M17 9l3 3-3 3"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-  caret:'<path d="m6 9 6 6 6-6"/>'
+  caret:'<path d="m6 9 6 6 6-6"/>',
+  book:'<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5M8.5 7.5h7M8.5 11h5"/>'
 };
 var BLANK_RE=/^\s*$/, PAGE=1000, BATCH=500, RESERVED={id:1,ts:1,sample:1}, LOCAL_PREFS='pf-prefs-v3';
 
@@ -152,7 +154,7 @@ var prefs=null, prefsRemote=false, prefsT=0;
 var rafId=0, toastT=0, popKind=null, popAnchor=null, hayCache=new WeakMap();
 
 /* ================= Preferences (toolbar, view, colors, sort) ================= */
-var DEFAULT_ORDER=['view','add','copy','del','filter','sortAsc','sortDesc','find','database','undo','redo','exp','spacer','status','settings'];
+var DEFAULT_ORDER=['view','add','copy','del','filter','sortAsc','sortDesc','find','database','toc','undo','redo','exp','spacer','status','settings'];
 function defaultPrefs(){
   return {tools:DEFAULT_ORDER.map(function(id){return {id:id,on:DEFAULT_ON.indexOf(id)>-1};}),
           pos:'top',labels:false,view:'table',colors:{},sort:{}};
@@ -162,10 +164,15 @@ function normPrefs(p){
   var seen={}, tools=[];
   (Array.isArray(p.tools)?p.tools:[]).forEach(function(t){ if(t&&TOOLS[t.id]&&!seen[t.id]){ seen[t.id]=1; tools.push({id:t.id,on:t.id==='settings'?true:!!t.on}); } });
   if(!tools.length) tools=d.tools;
-  else d.tools.forEach(function(t){ if(!seen[t.id]) tools.push({id:t.id,on:t.id==='settings'}); });
+  else DEFAULT_ORDER.forEach(function(id,i){
+    if(seen[id]) return; seen[id]=1;
+    /* a tool added in a newer version goes next to the tool before it in the default order */
+    var at=tools.length; for(var j=i-1;j>=0;j--){ var k=tools.findIndex(function(t){return t.id===DEFAULT_ORDER[j];}); if(k>-1){ at=k+1; break; } }
+    tools.splice(at,0,{id:id,on:id==='settings'||(id==='toc'&&DEFAULT_ON.indexOf(id)>-1)});
+  });
   var colors={}; if(p.colors&&typeof p.colors==='object') COLOR_KEYS.forEach(function(k){ var v=p.colors[k[0]]; if(typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)) colors[k[0]]=v; });
   var sort={}; if(p.sort&&typeof p.sort==='object') Object.keys(p.sort).forEach(function(k){ var s=p.sort[k]; if(s&&typeof s.k==='string'&&(s.d===1||s.d===-1)) sort[k]={k:s.k,d:s.d}; });
-  return {tools:tools,pos:p.pos==='bottom'?'bottom':'top',labels:!!p.labels,view:p.view==='sheet'?'sheet':'table',colors:colors,sort:sort};
+  return {tools:tools,tocOpen:!!p.tocOpen,pos:p.pos==='bottom'?'bottom':'top',labels:!!p.labels,view:p.view==='sheet'?'sheet':'table',colors:colors,sort:sort};
 }
 function localPrefsKey(){return LOCAL_PREFS+':'+(session?session.user.id:'');}
 async function loadPrefs(){
@@ -264,7 +271,12 @@ function canWrite(){return !!curDb&&ready&&!loadFailed;}
 
 /* ================= Loading ================= */
 var DB_FIELDS='id,name,columns,created_at';
-async function fetchDbs(){ var res=await sb.from('databases').select(DB_FIELDS).order('created_at'); if(res.error) throw res.error; return res.data||[]; }
+var tocOK=true;
+async function fetchDbs(){
+  var res=await sb.from('databases').select(tocOK?DB_FIELDS+',contents':DB_FIELDS).order('created_at');
+  if(res.error&&tocOK&&/contents/i.test(errText(res.error))){ tocOK=false; return fetchDbs(); }
+  if(res.error) throw res.error; return res.data||[];
+}
 async function loadRecords(){
   var seq=++loadSeq, dbId=curDb.id, all=[], from=0;
   try{
@@ -461,6 +473,7 @@ function paintToolbar(){
   if((b=tb('undo'))) b.disabled=!undoStack.length;
   if((b=tb('redo'))) b.disabled=!redoStack.length;
   if((b=tb('find'))) b.classList.toggle('on',!!state.find);
+  if((b=tb('toc'))) b.classList.toggle('on',!!prefs.tocOpen);
   var nm=$('#toolbar .tdb .nm'); if(nm) nm.textContent=curDb?curDb.name:'…';
   document.title=(curDb?curDb.name+' · ':'')+'Personal Files';
 }
@@ -487,6 +500,7 @@ function runTool(id,btn){
   else if(id==='redo') redo();
   else if(id==='exp') saveCSV(view,true);
   else if(id==='settings') openSet();
+  else if(id==='toc') toggleToc();
 }
 function sortBy(d){
   var c=sel?COLS[sel.ac]:null; if(!c){ toast('Click a cell in the column you want to sort.'); return; }
@@ -503,6 +517,119 @@ function setFind(v){
   var a=$('#findIn'), b=$('#navFind'); if(a&&a!==document.activeElement) a.value=v; if(b&&b!==document.activeElement) b.value=v;
   if(a&&a!==document.activeElement) a.parentElement.classList.toggle('open',!!v);
   state.find=v; viewChanged(); renderNow(); if(view.length&&sel) setSel(0,sel.ac,false,true); }
+
+/* ================= Contents: what each category / project is ================= */
+/* Stored on the database row: contents = {c1: column key, c2: column key or '', d: {key: description}}. */
+function tocKey(v1,v2){ v1=S(v1).trim().toLowerCase(); return v2==null?v1:v1+'\u0001'+S(v2).trim().toLowerCase(); }
+function tocCfg(){
+  var c=curDb&&curDb.contents&&typeof curDb.contents==='object'?curDb.contents:{}, cand=COLS.filter(function(x){return x.type==='text'||x.type==='pick';});
+  var c1=COLMAP[c.c1]&&COLMAP[c.c1].type!=='check'?c.c1:(cand[0]?cand[0].key:(COLS[0]?COLS[0].key:''));
+  var c2=c.c2===''?'':COLMAP[c.c2]&&c.c2!==c1&&COLMAP[c.c2].type!=='check'?c.c2:(cand[1]&&cand[1].key!==c1?cand[1].key:'');
+  var d={}; if(c.d&&typeof c.d==='object') Object.keys(c.d).forEach(function(k){ if(typeof c.d[k]==='string'&&c.d[k]) d[k]=c.d[k]; });
+  var names={}; if(c.n&&typeof c.n==='object') Object.keys(c.n).forEach(function(k){ if(typeof c.n[k]==='string') names[k]=c.n[k]; });
+  return {c1:c1,c2:c2,d:d,n:names};
+}
+var tocOpenSet=new Set(), tocDirty=false, tocSaving=false, tocAgain=false, tocQ='';
+function toggleToc(){ prefs.tocOpen=!prefs.tocOpen; savePrefs(); paintToc(); paintToolbar(); if(prefs.tocOpen) setTimeout(function(){ var f=$('#tocQ'); if(f) f.focus(); },0); }
+function tocMsg(t){ var m=$('#tocMsg'); if(m) m.textContent=t||''; }
+async function saveToc(cfg){
+  if(!curDb) return;
+  curDb.contents=cfg; paintGridTips();
+  if(!tocOK){ tocMsg('Not saved: run the updated supabase/schema.sql in Supabase to turn on Contents.'); return; }
+  if(tocSaving){ tocAgain=true; return; }
+  tocSaving=true; var dbId=curDb.id;
+  try{
+    do{ tocAgain=false; var res=await sb.from('databases').update({contents:curDb.contents}).eq('id',dbId);
+      if(res.error){ if(/contents/i.test(errText(res.error))) tocOK=false; throw res.error; } }while(tocAgain);
+    tocMsg('');
+  }catch(e){ tocMsg(tocOK?'Not saved ('+errText(e)+'). Edit again to retry.':'Not saved: run the updated supabase/schema.sql in Supabase to turn on Contents.'); }
+  finally{ tocSaving=false; }
+}
+function paintGridTips(){ if(!state.editing) renderNow(); }
+function setTocText(k,text){
+  var cfg=tocCfg(); text=S(text).trim().slice(0,500);
+  if(text) cfg.d[k]=text; else delete cfg.d[k];
+  saveToc(cfg);
+}
+function tocFilter(v1,v2){
+  var cfg=tocCfg();
+  state.filters=state.filters.filter(function(f){return f.key!==cfg.c1&&f.key!==cfg.c2;});
+  state.filters.push({key:cfg.c1,op:'eq',val:v1});
+  if(v2!=null&&cfg.c2) state.filters.push({key:cfg.c2,op:'eq',val:v2});
+  viewChanged(); renderNow(); if(view.length) setSel(0,sel?sel.ac:0);
+}
+function paintToc(force){
+  var box=$('#toc'); if(!box) return;
+  box.hidden=!prefs||!prefs.tocOpen||!started;
+  if(box.hidden) return;
+  if(!force&&box.contains(document.activeElement)&&document.activeElement.tagName!=='BUTTON'&&document.activeElement.id!=='tocQ'){ tocDirty=true; return; }
+  tocDirty=false;
+  var cfg=tocCfg(), C1=COLMAP[cfg.c1], C2=cfg.c2?COLMAP[cfg.c2]:null, w=canWrite();
+  /* column choosers */
+  ['#tocC1','#tocC2'].forEach(function(id,i){
+    var sl=$(id), cur=i?cfg.c2:cfg.c1, opts=[];
+    if(i){ var o0=el('option',null,'(none)'); o0.value=''; opts.push(o0); }
+    COLS.forEach(function(c){ if(c.type==='check'||c.type==='long') return; var o=el('option',null,c.label); o.value=c.key; opts.push(o); });
+    sl.replaceChildren.apply(sl,opts); sl.value=cur; sl.disabled=!w;
+  });
+  if(!C1){ $('#tocList').replaceChildren(el('p','tocempty','Add a column first.')); return; }
+  /* group the records: value of column 1, then column 2 */
+  var groups=new Map();
+  function grp(v){ var k=tocKey(v); var g=groups.get(k); if(!g){ g={v:v,n:0,subs:new Map()}; groups.set(k,g); } return g; }
+  records.forEach(function(r){
+    var v1=S(r[C1.key]).trim(); if(!v1) return; var g=grp(v1); g.n++;
+    if(C2){ var v2=S(r[C2.key]).trim(); if(v2){ var sk=tocKey(v2), s2=g.subs.get(sk); if(!s2){ s2={v:v2,n:0}; g.subs.set(sk,s2); } s2.n++; } }
+  });
+  /* entries that have a description but no records yet */
+  Object.keys(cfg.d).forEach(function(k){
+    var parts=k.split('\u0001'), nm=cfg.n[k]||'';
+    var names=nm.split('\u0001'); var g=grp(groups.has(parts[0])?groups.get(parts[0]).v:(names[0]||parts[0]));
+    if(parts.length>1&&C2&&!g.subs.has(parts[1])) g.subs.set(parts[1],{v:names[1]||parts[1],n:0});
+  });
+  var q=tocQ.trim().toLowerCase();
+  var list=Array.from(groups.values()).sort(function(a,b){return coll.compare(a.v,b.v);});
+  var frag=document.createDocumentFragment(), shownN=0;
+  list.forEach(function(g){
+    var k1=tocKey(g.v), d1=cfg.d[k1]||'';
+    var subs=Array.from(g.subs.values()).sort(function(a,b){return coll.compare(a.v,b.v);});
+    var hit1=!q||g.v.toLowerCase().indexOf(q)>-1||d1.toLowerCase().indexOf(q)>-1;
+    var subHits=subs.filter(function(s){ var d2=cfg.d[tocKey(g.v,s.v)]||''; return !q||hit1||s.v.toLowerCase().indexOf(q)>-1||d2.toLowerCase().indexOf(q)>-1; });
+    if(!hit1&&!subHits.length) return;
+    shownN++;
+    var open=q?true:tocOpenSet.has(k1);
+    frag.append(tocRow(1,g.v,null,g.n,d1,k1,subs.length,open,w));
+    if(open) subHits.forEach(function(s){ var k2=tocKey(g.v,s.v); frag.append(tocRow(2,g.v,s.v,s.n,cfg.d[k2]||'',k2,0,false,w)); });
+  });
+  if(!shownN) frag.append(el('p','tocempty',q?'Nothing matches "'+tocQ+'".':'No '+C1.label+' values yet. Add one below.'));
+  $('#tocList').replaceChildren(frag);
+  $('#tocHead1').textContent=C1.label; $('#tocHead2').textContent=C2?C2.label:'';
+  $('#tocAdd2').hidden=!C2; $('#tocAdd1').placeholder=C1.label; $('#tocAdd2').placeholder=C2?C2.label+' (optional)':'';
+  Array.prototype.forEach.call(box.querySelectorAll('.tocadd input,.tocadd button'),function(x){x.disabled=!w;});
+}
+function tocRow(level,v1,v2,n,desc,key,nsub,open,w){
+  var row=el('div','tocrow l'+level); row.dataset.k=key;
+  var tw=el('button','tocex'); tw.type='button';
+  if(level===1&&nsub){ tw.textContent=open?'▾':'▸'; tw.dataset.v1=v1; tw.setAttribute('aria-label',(open?'Hide ':'Show ')+'the items under '+v1); tw.setAttribute('aria-expanded',open?'true':'false'); }
+  else { tw.disabled=true; tw.tabIndex=-1; tw.setAttribute('aria-hidden','true'); }
+  var code=el('button','toccode',level===1?v1:v2); code.type='button'; code.dataset.v1=v1; if(v2!=null) code.dataset.v2=v2;
+  code.title='Show only these records ('+n+')';
+  var cnt=el('span','toccnt',String(n));
+  var inp=el('input','tocdesc'); inp.type='text'; inp.value=desc; inp.dataset.k=key; inp.placeholder=w?'Add a description…':''; inp.disabled=!w; inp.maxLength=500;
+  inp.dataset.name=v2!=null?v1+'\u0001'+v2:v1;
+  inp.setAttribute('aria-label','Description of '+(v2!=null?v1+' / '+v2:v1));
+  row.append(tw,code,inp,cnt); return row;
+}
+function tocAddEntry(){
+  var cfg=tocCfg(), a=$('#tocAdd1'), b=$('#tocAdd2'), t=$('#tocAddT'), v1=a.value.trim(), v2=cfg.c2?b.value.trim():'', text=t.value.trim();
+  if(!v1){ tocMsg('Type a '+(COLMAP[cfg.c1]?COLMAP[cfg.c1].label:'value')+' to add.'); a.focus(); return; }
+  if(!text){ tocMsg('Type a description for it.'); t.focus(); return; }
+  var k=v2?tocKey(v1,v2):tocKey(v1); cfg.d[k]=text.slice(0,500);
+  if(!cfg.d[tocKey(v1)]&&v2){ /* keep the parent visible even without its own description */ }
+  cfg.n[k]=v2?v1+'\u0001'+v2:v1;
+  if(v2) tocOpenSet.add(tocKey(v1));
+  a.value=''; b.value=''; t.value=''; tocMsg('');
+  saveToc(cfg); paintToc(true); a.focus();
+}
 
 /* ================= Record bar (bottom) ================= */
 var lastFilters=[];
@@ -672,6 +799,9 @@ function paint(){
   grid.style.width=allFixed?total+'px':'100%'; grid.style.minWidth=total+'px';
   /* rows */
   var frag=document.createDocumentFragment(), oi=obsIdx(), obsCol=oi>-1?COLS[oi]:null, obsC=!!obsCol, longC=firstOf('long'), term=state.find;
+  var tc=tocCfg(), tipCols={};
+  if(tc.c1) tipCols[tc.c1]=function(r){ return tc.d[tocKey(S(r[tc.c1]))]||''; };
+  if(tc.c2) tipCols[tc.c2]=function(r){ var a=tc.d[tocKey(S(r[tc.c1]),S(r[tc.c2]))]; return a?(tc.d[tocKey(S(r[tc.c1]))]?tc.d[tocKey(S(r[tc.c1]))]+' › ':'')+a:''; };
   function rowEl(r,ri,ghost){
     var tr=el('tr'); if(ghost) tr.className='ghost'; else if(obsC&&r[obsCol.key]) tr.className='isobs';
     if(g) tr.append(el('td','rn',ghost?'':String(ri+1)));
@@ -680,6 +810,7 @@ function paint(){
       if(c.type==='check'){ td.className=ci===hid?'chk hidc':'chk'; var ck=el('span','ck'); ck.dataset.on=r[c.key]?'1':''; ck.setAttribute('role','checkbox'); ck.setAttribute('aria-checked',r[c.key]?'true':'false'); ck.setAttribute('aria-label',c.label); td.append(ck); }
       else{
         var d=el('div','cv'); d.append(hl(shown(r,c),term)); if(obsC&&r[obsCol.key]&&c===longC) d.prepend(el('span','obs',obsCol.label.toUpperCase())); td.append(d);
+        if(!ghost&&tipCols[c.key]){ var tip=tipCols[c.key](r); if(tip) d.title=tip; }
         if(c.type==='long'){ td.classList.add('lng'); if(state.view==='table'&&S(r[c.key])) d.title=S(r[c.key]); } if(c.key==='cad') td.classList.add('red');
         if(ci===anc){ var ol=el('div','obsl'+(ci>0?' ovr':'')), k2=el('span','ck'); k2.dataset.on=r[obsCol.key]?'1':''; k2.dataset.oc=hid;
           k2.setAttribute('role','checkbox'); k2.setAttribute('aria-checked',r[obsCol.key]?'true':'false'); k2.setAttribute('aria-label',obsCol.label);
@@ -694,7 +825,7 @@ function paint(){
   if(canWrite()) frag.append(rowEl({},view.length,true));
   $('#tb').replaceChildren(frag);
   marked=[];
-  paintEmpty(); paintFbar(); paintToolbar(); paintStatus();
+  paintEmpty(); paintFbar(); paintToolbar(); paintStatus(); paintToc();
   if(sel){ clampSel(); paintSel(); }
 }
 function paintEmpty(){
@@ -1258,6 +1389,22 @@ function wire(){
   window.addEventListener('resize',function(){ closePop(); if(sel) paintSel(); });
   document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&Date.now()-loadedAt>30000) refresh(); });
   window.addEventListener('beforeunload',function(e){ if(pending.size||flushing){ e.preventDefault(); e.returnValue=''; } });
+
+  /* contents panel */
+  $('#tocX').addEventListener('click',function(){ toggleToc(); focusGrid(); });
+  $('#tocQ').addEventListener('input',function(e){ tocQ=e.target.value; paintToc(); });
+  $('#tocList').addEventListener('click',function(e){
+    var ex=e.target.closest('.tocex'); if(ex&&ex.dataset.v1!=null){ var k=tocKey(ex.dataset.v1); if(tocOpenSet.has(k)) tocOpenSet.delete(k); else tocOpenSet.add(k); paintToc(); return; }
+    var c=e.target.closest('.toccode'); if(c){ tocFilter(c.dataset.v1,c.dataset.v2!=null?c.dataset.v2:null); }
+  });
+  $('#tocList').addEventListener('change',function(e){ var t=e.target; if(!t.classList.contains('tocdesc')) return;
+    var cfg=tocCfg(), v=t.value.trim().slice(0,500); if(v) { cfg.d[t.dataset.k]=v; cfg.n[t.dataset.k]=t.dataset.name; } else { delete cfg.d[t.dataset.k]; delete cfg.n[t.dataset.k]; }
+    saveToc(cfg); });
+  $('#tocList').addEventListener('keydown',function(e){ if(e.target.classList.contains('tocdesc')&&e.key==='Enter'){ e.preventDefault(); e.target.blur(); } });
+  $('#toc').addEventListener('focusout',function(){ setTimeout(function(){ if(tocDirty&&!$('#toc').contains(document.activeElement)) paintToc(); },0); });
+  ['#tocC1','#tocC2'].forEach(function(id,i){ $(id).addEventListener('change',function(e){ var cfg=tocCfg(); if(i) cfg.c2=e.target.value; else { cfg.c1=e.target.value; if(cfg.c2===cfg.c1) cfg.c2=''; } tocOpenSet.clear(); saveToc(cfg); paintToc(); }); });
+  $('#tocAddGo').addEventListener('click',tocAddEntry);
+  ['#tocAdd1','#tocAdd2','#tocAddT'].forEach(function(id){ $(id).addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); tocAddEntry(); } }); });
 
   /* record bar */
   $('#navbar').addEventListener('click',function(e){ var b=e.target.closest('[data-nav]'); if(b&&!b.disabled) runNav(b.dataset.nav); });

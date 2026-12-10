@@ -35,6 +35,7 @@
   <nav class="toolbar" id="toolbar" aria-label="Toolbar"></nav>
   <div class="fbar" id="fbar" hidden></div>
   <div class="banner" id="banner" role="status" hidden></div>
+  <div class="mid">
   <main class="gridwrap" id="gridwrap" tabindex="0" aria-label="Records">
     <table id="grid" class="tv" role="grid">
       <colgroup id="cg"></colgroup>
@@ -44,6 +45,22 @@
     <div class="fh" id="fh" hidden></div>
     <div class="empty" id="empty" hidden></div>
   </main>
+  <aside class="toc" id="toc" aria-label="Contents" hidden>
+    <div class="toch"><h2>Contents</h2><button class="xbtn" id="tocX" type="button" aria-label="Close contents">&#10005;</button></div>
+    <div class="tocset">
+      <label>List <select id="tocC1" aria-label="Column to list"></select></label>
+      <label>then <select id="tocC2" aria-label="Column to list under each"></select></label>
+    </div>
+    <input id="tocQ" type="search" placeholder="Search contents" autocomplete="off" aria-label="Search contents">
+    <div class="tocheads"><span id="tocHead1"></span><span id="tocHead2"></span></div>
+    <div class="toclist" id="tocList"></div>
+    <div class="tocadd">
+      <div class="tocaddr"><input id="tocAdd1" type="text" maxlength="60" autocomplete="off" aria-label="New entry: code"><input id="tocAdd2" type="text" maxlength="60" autocomplete="off" aria-label="New entry: sub-code"></div>
+      <div class="tocaddr"><input id="tocAddT" type="text" maxlength="500" placeholder="What it is" autocomplete="off" aria-label="New entry: description"><button class="btn primary" id="tocAddGo" type="button">Add</button></div>
+      <p class="msg" id="tocMsg" role="status"></p>
+    </div>
+  </aside>
+  </div>
   <footer class="navbar" id="navbar" aria-label="Record navigation">
     <span class="nl">Record:</span>
     <button class="nb" type="button" data-nav="first" title="First record" aria-label="First record"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6l-8 6 8 6z"/></svg></button>

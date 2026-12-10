@@ -71,3 +71,6 @@ create policy "own settings" on public.user_settings
   with check (owner = (select auth.uid()));
 revoke all on public.user_settings from anon;
 grant select, insert, update, delete on public.user_settings to authenticated;
+
+-- Contents: what each category / project code means, kept with its database.
+alter table public.databases add column if not exists contents jsonb not null default '{}'::jsonb;
