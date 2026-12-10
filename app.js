@@ -540,7 +540,7 @@ function buildDbPop(p){
 }
 function buildFilterPop(p){
   var col=sel?COLS[sel.ac]:null, rec=sel&&view[sel.ar]?view[sel.ar]:null;
-  p.append(el('h4',null,'Filter rows'));
+  p.append(el('h4',null,state.filters.length?'Add a filter (narrows the '+view.length+' rows shown)':'Filter rows'));
   var cs=el('select'); cs.setAttribute('aria-label','Column');
   var o0=el('option',null,'Any column'); o0.value='*'; cs.append(o0);
   COLS.forEach(function(c){var o=el('option',null,c.label); o.value=c.key; cs.append(o);});
@@ -557,7 +557,7 @@ function buildFilterPop(p){
   cs.addEventListener('change',fillOps); os.addEventListener('change',showVal);
   var r1=el('div','row'); r1.append(cs); var r2=el('div','row'); r2.append(os); var r3=el('div','row'); r3.append(vi);
   var msg=el('div','msg');
-  var acts=el('div','acts'), cancel=el('button','btn','Cancel'), go=el('button','btn primary','Apply filter');
+  var acts=el('div','acts'), cancel=el('button','btn','Cancel'), go=el('button','btn primary',state.filters.length?'Add filter':'Apply filter');
   cancel.type=go.type='button';
   function applyF(){
     var op=os.value, v=vi.value;
