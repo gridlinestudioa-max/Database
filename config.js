@@ -6,5 +6,5 @@ window.PF_CONFIG = {
   url: 'https://koifvcgcsmymwibzjxmy.supabase.co',
   // Supabase dashboard > Project Settings > API Keys: the "anon" public key
   // (or the "publishable" key that starts with sb_publishable_).
-  key: ''
+  key: 'sb_publishable_IRdxHQaHXg_OXmSNMeXtfA_tISCy8gE'
 };
