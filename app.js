@@ -598,39 +598,56 @@ function paintFbar(){
 function render(){ if(rafId) return; rafId=requestAnimationFrame(function(){ rafId=0; paint(); }); }
 function renderNow(){ if(rafId){cancelAnimationFrame(rafId); rafId=0;} paint(); }
 function gut(){return state.view==='sheet'?1:0;}
+/* The "Obsolete" checkbox column: key obs, or a checkbox column named Obsolete. */
+function obsIdx(){ return COLS.findIndex(function(c){return c.type==='check'&&(c.key==='obs'||/^obsolete$/i.test(c.label.trim()));}); }
+/* Table view draws that checkbox under the short fields (in the cell left of the first long text), like a form. */
+function hiddenCol(){ return state.view==='table'?obsIdx():-1; }
+function anchorIdx(oc){
+  var L=COLS.findIndex(function(c){return c.type==='long';}), a=L>0?L-1:-1;
+  if(a<0||COLS[a].type==='check'||a===oc) a=COLS.findIndex(function(c,i){return c.type!=='check'&&i!==oc;});
+  return a;
+}
 function paint(){
   if(state.editing){ setTimeout(render,200); return; }
   if(viewDirty) computeView();
   var g=gut(), grid=$('#grid');
   grid.className=state.view==='sheet'?'sv':'tv';
   /* columns and header */
+  var hid=hiddenCol(), anc=hid>-1?anchorIdx(hid):-1;
   var cg=$('#cg'), hdr=$('#hdr'), allFixed=COLS.every(function(c){return c.w||TYPES[c.type].w;}), total=g?44:0;
   cg.replaceChildren(); hdr.replaceChildren();
   if(g){ var gc=el('col'); gc.style.width='44px'; cg.append(gc); var corner=el('th','rn'); corner.title='Select all'; corner.dataset.c='all'; hdr.append(corner); }
   COLS.forEach(function(c,i){
-    var w=c.w||TYPES[c.type].w, col=el('col'); if(w){ col.style.width=w+'px'; total+=w; } else total+=320; cg.append(col);
-    var th=el('th'); th.dataset.c=i; th.title=c.label+' (click to select the column)';
+    var th=el('th'); th.dataset.c=i;
+    if(i===hid){ th.className='hidc'; hdr.append(th); return; }
+    var w=c.w||TYPES[c.type].w, col=el('col'); col.dataset.c=i; if(w){ col.style.width=w+'px'; total+=w; } else total+=320; cg.append(col); th.title=c.label+' (click to select the column)';
     th.append(el('span',null,c.label));
     if(state.sort&&state.sort.k===c.key) th.append(el('span','si',state.sort.d===1?'▲':'▼'));
     var rs=el('span','rs'); rs.dataset.c=i; th.append(rs); hdr.append(th);
   });
   grid.style.width=allFixed?total+'px':'100%'; grid.style.minWidth=total+'px';
   /* rows */
-  var frag=document.createDocumentFragment(), obsC=COLMAP.obs&&COLMAP.obs.type==='check', longC=firstOf('long'), term=state.find;
+  var frag=document.createDocumentFragment(), oi=obsIdx(), obsCol=oi>-1?COLS[oi]:null, obsC=!!obsCol, longC=firstOf('long'), term=state.find;
   view.forEach(function(r,ri){
-    var tr=el('tr'); if(obsC&&r.obs) tr.className='isobs';
+    var tr=el('tr'); if(obsC&&r[obsCol.key]) tr.className='isobs';
     if(g) tr.append(el('td','rn',String(ri+1)));
     COLS.forEach(function(c,ci){
       var td=el('td'); td.dataset.r=ri; td.dataset.c=ci;
-      if(c.type==='check'){ td.className='chk'; var ck=el('span','ck'); ck.dataset.on=r[c.key]?'1':''; ck.setAttribute('role','checkbox'); ck.setAttribute('aria-checked',r[c.key]?'true':'false'); ck.setAttribute('aria-label',c.label); td.append(ck); }
-      else{ var d=el('div','cv'); d.append(hl(shown(r,c),term)); if(obsC&&r.obs&&c===longC) d.prepend(el('span','obs',COLMAP.obs.label.toUpperCase())); td.append(d); }
+      if(c.type==='check'){ td.className=ci===hid?'chk hidc':'chk'; var ck=el('span','ck'); ck.dataset.on=r[c.key]?'1':''; ck.setAttribute('role','checkbox'); ck.setAttribute('aria-checked',r[c.key]?'true':'false'); ck.setAttribute('aria-label',c.label); td.append(ck); }
+      else{
+        var d=el('div','cv'); d.append(hl(shown(r,c),term)); if(obsC&&r[obsCol.key]&&c===longC) d.prepend(el('span','obs',obsCol.label.toUpperCase())); td.append(d);
+        if(c.type==='long') td.classList.add('lng'); if(c.key==='cad') td.classList.add('red');
+        if(ci===anc){ var ol=el('div','obsl'+(ci>0?' ovr':'')), k2=el('span','ck'); k2.dataset.on=r[obsCol.key]?'1':''; k2.dataset.oc=hid;
+          k2.setAttribute('role','checkbox'); k2.setAttribute('aria-checked',r[obsCol.key]?'true':'false'); k2.setAttribute('aria-label',obsCol.label);
+          ol.append(el('span','ol',obsCol.label+':'),k2); td.append(ol); }
+      }
       tr.append(td);
     });
     frag.append(tr);
   });
   if(canWrite()){
     var gr=el('tr','ghost'); if(g) gr.append(el('td','rn','+'));
-    COLS.forEach(function(c,ci){ var td=el('td'); td.dataset.r=view.length; td.dataset.c=ci; if(c.type==='check') td.className='chk'; if(ci===0) td.classList.add('gph'); gr.append(td); });
+    COLS.forEach(function(c,ci){ var td=el('td'); td.dataset.r=view.length; td.dataset.c=ci; if(c.type==='check') td.className='chk'; if(ci===hid) td.classList.add('hidc'); if(ci===0) td.classList.add('gph'); gr.append(td); });
     frag.append(gr);
   }
   $('#tb').replaceChildren(frag);
@@ -662,6 +679,7 @@ function cellTd(r,c){ var tr=$('#tb').rows[r]; return tr?tr.cells[c+gut()]:null;
 function clampSel(){ if(!COLS.length){sel=null; return;} var m=maxRow(), n=COLS.length-1; sel.ar=clamp(sel.ar,0,m); sel.br=clamp(sel.br,0,m); sel.ac=clamp(sel.ac,0,n); sel.bc=clamp(sel.bc,0,n); }
 function setSel(r,c,extend,noScroll){
   if(!COLS.length) return;
+  var h=hiddenCol(); if(c===h) c=c+1<COLS.length?c+1:c-1;
   if(extend&&sel){ sel.br=r; sel.bc=c; }
   else sel={ar:r,ac:c,br:r,bc:c};
   clampSel(); paintSel(); if(!noScroll) reveal(sel.br,sel.bc); paintToolbar();
@@ -696,6 +714,7 @@ function focusGrid(){ var g=$('#gridwrap'); if(document.activeElement!==g) g.foc
 function move(dr,dc,extend){
   if(!sel){ setSel(0,0); return; }
   var r=(extend?sel.br:sel.ar)+dr, c=(extend?sel.bc:sel.ac)+dc;
+  if(dc&&c===hiddenCol()) c+=dc; if(c<0||c>=COLS.length) c=extend?sel.bc:sel.ac;
   setSel(clamp(r,0,maxRow()),clamp(c,0,COLS.length-1),extend);
 }
 
@@ -1114,6 +1133,7 @@ function wire(){
     if(state.editing) commitEdit();
     e.preventDefault(); focusGrid(); closePop();
     setSel(p.r,p.c,e.shiftKey,true); dragging=!e.shiftKey;
+    if(e.target.dataset.oc&&!e.shiftKey){ dragging=false; toggleChecks(p.r,+e.target.dataset.oc,true); return; }
     if(e.target.classList.contains('ck')&&!e.shiftKey){ dragging=false; toggleChecks(p.r,p.c,true); }
   });
   tbody.addEventListener('mouseover',function(e){ if(!dragging||!sel) return; var p=cellFrom(e.target); if(p&&(p.r!==sel.br||p.c!==sel.bc)){ sel.br=p.r; sel.bc=p.c; clampSel(); paintSel(); paintToolbar(); } });
@@ -1130,7 +1150,7 @@ function wire(){
   /* column resize */
   hdr.addEventListener('pointerdown',function(e){
     var h=e.target.closest('.rs'); if(!h) return; e.preventDefault(); e.stopPropagation();
-    var c=+h.dataset.c, th=h.parentElement, x0=e.clientX, w0=th.offsetWidth, colEl=$('#cg').children[c+gut()], w=w0;
+    var c=+h.dataset.c, th=h.parentElement, x0=e.clientX, w0=th.offsetWidth, colEl=$('#cg col[data-c="'+c+'"]'), w=w0;
     h.classList.add('on'); h.setPointerCapture(e.pointerId);
     function mv(ev){ w=clamp(w0+ev.clientX-x0,48,1200); colEl.style.width=w+'px'; }
     function up(){ h.removeEventListener('pointermove',mv); h.removeEventListener('pointerup',up); h.classList.remove('on');
@@ -1165,7 +1185,7 @@ function wire(){
     if(arrows[k]){ e.preventDefault(); var d=arrows[k];
       if(mod){ var r=d[0]>0?maxRow():d[0]<0?0:(e.shiftKey?sel.br:sel.ar), c=d[1]>0?COLS.length-1:d[1]<0?0:(e.shiftKey?sel.bc:sel.ac); setSel(r,c,e.shiftKey); }
       else move(d[0],d[1],e.shiftKey); return; }
-    if(k==='Tab'){ e.preventDefault(); var nc=sel.ac+(e.shiftKey?-1:1), nr=sel.ar; if(nc>=COLS.length){nc=0; nr++;} if(nc<0){nc=COLS.length-1; nr--;} setSel(clamp(nr,0,maxRow()),nc); return; }
+    if(k==='Tab'){ e.preventDefault(); var nc=sel.ac+(e.shiftKey?-1:1), nr=sel.ar; if(nc>=COLS.length){nc=0; nr++;} if(nc<0){nc=COLS.length-1; nr--;} if(nc===hiddenCol()){ nc+=e.shiftKey?-1:1; if(nc>=COLS.length){nc=0; nr++;} if(nc<0){nc=COLS.length-1; nr--;} } setSel(clamp(nr,0,maxRow()),nc); return; }
     if(k==='Home'){ e.preventDefault(); setSel(mod?0:sel.ar,0,e.shiftKey); return; }
     if(k==='End'){ e.preventDefault(); setSel(mod?maxRow():sel.ar,COLS.length-1,e.shiftKey); return; }
     if(k==='PageDown'||k==='PageUp'){ e.preventDefault(); move((k==='PageDown'?1:-1)*Math.max(5,Math.floor(gw.clientHeight/30)),0,e.shiftKey); return; }
