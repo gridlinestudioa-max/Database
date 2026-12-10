@@ -32,97 +32,67 @@
 </div>
 
 <div id="app" hidden>
-<header class="band">
-  <div class="dbwrap">
-    <h1 id="dbTitle">Personal Files</h1>
-    <select id="dbPick" aria-label="Switch database"></select>
-  </div>
-  <div class="search" role="search">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
-    <input id="q" type="search" placeholder="Search every column ( press / )" autocomplete="off" spellcheck="false" aria-label="Keyword search">
-    <select id="scope" aria-label="Search in"></select>
-    <span class="hits" id="hits" aria-live="polite"></span>
-    <button class="xbtn" id="qclr" type="button" aria-label="Clear search" title="Clear search" hidden>&#10005;</button>
-  </div>
-  <button class="gear" id="bSet" type="button" title="Settings: databases, columns, import and export" aria-label="Settings">
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.48.48 0 0 0-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>
-  </button>
-</header>
-
-<div class="tools">
-  <button class="btn primary" id="bNew" type="button">+ New record</button>
-  <button class="btn" id="bClear" type="button">Clear search &amp; filters</button>
-  <button class="btn" id="bRmSample" type="button" hidden>Remove sample records</button>
-  <span class="sp"></span>
-  <span class="who" id="who"></span>
-  <button class="btn" id="bOut" type="button">Sign out</button>
+  <nav class="toolbar" id="toolbar" aria-label="Toolbar"></nav>
+  <div class="fbar" id="fbar" hidden></div>
+  <div class="banner" id="banner" role="status" hidden></div>
+  <main class="gridwrap" id="gridwrap" tabindex="0" aria-label="Records">
+    <table id="grid" class="tv" role="grid">
+      <colgroup id="cg"></colgroup>
+      <thead><tr id="hdr"></tr></thead>
+      <tbody id="tb"></tbody>
+    </table>
+    <div class="fh" id="fh" hidden></div>
+    <div class="empty" id="empty" hidden></div>
+  </main>
+  <datalist id="pickList"></datalist>
 </div>
 
-<div class="chips" id="chips" hidden></div>
-<div class="banner" id="banner" role="status" hidden></div>
-
-<main class="gridwrap" id="gridwrap">
-  <table id="grid">
-    <colgroup id="cg"></colgroup>
-    <thead>
-      <tr class="hdr" id="hdr"></tr>
-      <tr class="flt" id="flt"></tr>
-    </thead>
-    <tbody id="tb"></tbody>
-  </table>
-  <div class="empty" id="empty" hidden></div>
-</main>
-
-<footer class="status">
-  <div class="nav" aria-label="Record navigator">
-    <span>Record:</span>
-    <button class="nb" id="nFirst" type="button" aria-label="First record" title="First record">&#9198;</button>
-    <button class="nb" id="nPrev" type="button" aria-label="Previous record" title="Previous record">&#9664;</button>
-    <input id="nPos" type="text" inputmode="numeric" aria-label="Current record number" placeholder="-">
-    <span>of <b id="nTot">0</b></span>
-    <button class="nb" id="nNext" type="button" aria-label="Next record" title="Next record">&#9654;</button>
-    <button class="nb" id="nLast" type="button" aria-label="Last record" title="Last record">&#9197;</button>
-  </div>
-  <button class="funnel" id="fstat" type="button" title="Click to clear search and filters when active">
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8v7l-4 2v-9L3 4z"/></svg><span id="ftxt">Unfiltered</span>
-  </button>
-  <button class="save" id="save" type="button" disabled>Connecting&hellip;</button>
-</footer>
-</div>
+<div class="pop" id="pop" role="dialog" hidden></div>
 
 <div class="ov" id="ov" hidden>
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dtitle">
     <div class="dh"><h2 id="dtitle">Settings</h2><button class="xbtn" id="dclose" type="button" aria-label="Close">&#10005;</button></div>
 
-    <h3>Database</h3>
-    <div class="dbset">
-      <div class="line">
-        <input id="dbName" type="text" maxlength="60" autocomplete="off" aria-label="Name of this database">
-        <button class="btn danger" id="dbDel" type="button">Delete this database</button>
-      </div>
-      <div class="line" id="dbDelRow" hidden>
-        <input id="dbDelName" type="text" autocomplete="off" aria-label="Type the database name to confirm deleting it">
-        <button class="btn danger solid" id="dbDelGo" type="button">Delete forever</button>
-        <button class="btn" id="dbDelNo" type="button">Cancel</button>
-      </div>
-      <div class="line">
-        <input id="dbNew" type="text" maxlength="60" placeholder="New database name" autocomplete="off" aria-label="New database name">
-        <button class="btn primary" id="dbAdd" type="button">Create database</button>
-      </div>
-      <label class="chkl"><input type="checkbox" id="dbCopy" checked> Give the new database the same columns as this one</label>
-      <p id="dbMsg" role="status"></p>
+    <h3>Toolbar</h3>
+    <p class="hint">Tick the tools to show and use the arrows to set their order. Flexible space pushes everything after it to the far end.</p>
+    <div id="tbList"></div>
+    <div class="line">
+      <label class="chkl">Position
+        <select id="tbPos"><option value="top">Top</option><option value="bottom">Bottom</option></select>
+      </label>
+      <label class="chkl"><input type="checkbox" id="tbLabels"> Show names next to icons</label>
     </div>
+    <div class="swatches" id="tbColors"></div>
+    <button class="btn" id="tbReset" type="button">Reset toolbar to default</button>
+    <hr>
+
+    <h3>Database</h3>
+    <div class="line">
+      <input id="dbName" type="text" maxlength="60" autocomplete="off" aria-label="Name of this database">
+      <button class="btn danger" id="dbDel" type="button">Delete this database</button>
+    </div>
+    <div class="line" id="dbDelRow" hidden>
+      <input id="dbDelName" type="text" autocomplete="off" aria-label="Type the database name to confirm deleting it">
+      <button class="btn danger solid" id="dbDelGo" type="button">Delete forever</button>
+      <button class="btn" id="dbDelNo" type="button">Cancel</button>
+    </div>
+    <div class="line">
+      <input id="dbNew" type="text" maxlength="60" placeholder="New database name" autocomplete="off" aria-label="New database name">
+      <button class="btn primary" id="dbAdd" type="button">Create database</button>
+    </div>
+    <label class="chkl"><input type="checkbox" id="dbCopy" checked> Give the new database the same columns as this one</label>
+    <p class="msg" id="dbMsg" role="status"></p>
     <hr>
 
     <h3>Columns</h3>
-    <p class="hint">Type over a name to rename it. Use the arrows to change the order. Removing a column takes it out of the table, search and exports.</p>
+    <p class="hint">Type over a name to rename it. Arrows change the order. Drag a column heading's right edge in the table to change its width.</p>
     <div id="colList"></div>
-    <div class="addrow">
+    <div class="line">
       <input id="ncName" type="text" placeholder="New column name" maxlength="40" autocomplete="off" aria-label="New column name">
       <select id="ncType" aria-label="New column type"></select>
       <button class="btn primary" id="ncAdd" type="button">Add column</button>
     </div>
-    <p id="colMsg" role="status"></p>
+    <p class="msg" id="colMsg" role="status"></p>
     <hr>
 
     <h3>Import from CSV</h3>
@@ -131,14 +101,18 @@
     <textarea id="ioText" rows="4" placeholder="Or paste rows here" aria-label="Paste CSV rows"></textarea>
     <button class="btn primary" id="ioGo" type="button">Import rows</button>
     <h3>Export</h3>
-    <p class="hint">Download a CSV backup of this database, or copy it to paste into a spreadsheet.</p>
-    <div class="row">
+    <div class="line">
       <button class="btn" id="exAll" type="button"></button>
       <button class="btn" id="exView" type="button"></button>
       <button class="btn" id="exCopy" type="button">Copy all as CSV</button>
+      <button class="btn" id="bRmSample" type="button" hidden>Remove sample records</button>
     </div>
     <textarea id="ioOut" rows="5" readonly hidden aria-label="CSV text"></textarea>
-    <p id="ioMsg" role="status"></p>
+    <p class="msg ok" id="ioMsg" role="status"></p>
+    <hr>
+
+    <h3>Account</h3>
+    <div class="line"><span id="who"></span><span style="flex:1"></span><button class="btn" id="bOut" type="button">Sign out</button></div>
   </div>
 </div>
 

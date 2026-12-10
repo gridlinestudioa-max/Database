@@ -1,8 +1,9 @@
 # Personal Files
 
-A private, searchable file database in the browser: sort and filter every column,
-search all fields by keyword, keep several databases (each with its own columns),
-and import or export CSV. Sign-in and storage are handled by Supabase; each account
+A private file database in the browser with a compact, spreadsheet-like grid: one
+toolbar of icons (view, add, copy, delete, filter, sort, find, database, settings)
+that each account can rearrange, hide and recolour; a Table or Sheet view; several
+databases, each with its own columns; and CSV import and export. Sign-in and storage are handled by Supabase; each account
 can only ever read and change its own databases and records.
 
 Plain HTML, CSS and JavaScript, no build step.
@@ -52,5 +53,11 @@ Add `http://localhost:3000` to Supabase's *Redirect URLs* if you use sign-in lin
 
 - Columns are stored per database. Removing a column hides it; values already entered
   in it stay stored in the records.
-- Changes save automatically. If saving fails, the status bar says so; click it to retry.
+- Changes save automatically. If saving fails, the status in the toolbar says so; click it to retry.
+- Toolbar layout, colours, view and sort are saved per account in the `user_settings`
+  table. If that table is missing (an older setup), they are kept in the browser only:
+  re-run `supabase/schema.sql` to add it. The script is safe to run again.
+- Keyboard in the grid: arrows move, Shift extends the selection, typing replaces a cell,
+  Enter or F2 edits, Delete clears, Ctrl+C / Ctrl+V copy and paste with spreadsheets,
+  Ctrl+Z undoes, Ctrl+F finds.
 - Use *Settings → Export* now and then for a CSV backup.
