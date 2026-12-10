@@ -44,6 +44,22 @@
     <div class="fh" id="fh" hidden></div>
     <div class="empty" id="empty" hidden></div>
   </main>
+  <footer class="navbar" id="navbar" aria-label="Record navigation">
+    <span class="nl">Record:</span>
+    <button class="nb" type="button" data-nav="first" title="First record" aria-label="First record"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 6l-8 6 8 6z"/></svg></button>
+    <button class="nb" type="button" data-nav="prev" title="Previous record" aria-label="Previous record"><svg viewBox="0 0 24 24"><path d="M16 6l-8 6 8 6z"/></svg></button>
+    <span class="npos"><input id="navPos" type="text" inputmode="numeric" autocomplete="off" aria-label="Current record number, type a number to go to it"><span id="navOf">of 0</span></span>
+    <button class="nb" type="button" data-nav="next" title="Next record" aria-label="Next record"><svg viewBox="0 0 24 24"><path d="M8 6l8 6-8 6z"/></svg></button>
+    <button class="nb" type="button" data-nav="last" title="Last record" aria-label="Last record"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 6l8 6-8 6z"/></svg></button>
+    <button class="nb" type="button" data-nav="new" title="New (blank) record" aria-label="New record"><svg viewBox="0 0 24 24"><path d="M5 6l7 6-7 6z"/><path class="st" d="M18 3v6M15 6h6M15.9 3.9l4.2 4.2M20.1 3.9l-4.2 4.2"/></svg></button>
+    <span class="nsep"></span>
+    <button class="nflt" type="button" id="navFlt"><svg viewBox="0 0 24 24"><path class="st" d="M3 5h14l-5.5 6.5V17l-3 1.5v-7z"/><path class="x" d="M15 14l6 6M21 14l-6 6"/></svg><span>Unfiltered</span></button>
+    <input id="navFind" type="search" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search all records">
+    <span class="nspace"></span>
+    <span class="nview" id="navView">Table View</span>
+    <button class="nb nv" type="button" data-nav="table" title="Table view" aria-label="Table view"><svg viewBox="0 0 24 24"><path class="st" d="M3 5h18v14H3zM3 10h18M3 15h18M9 10v9"/></svg></button>
+    <button class="nb nv" type="button" data-nav="sheet" title="Sheet view" aria-label="Sheet view"><svg viewBox="0 0 24 24"><path class="st" d="M3 5h18v14H3zM3 9.5h18M3 14h18M8 5v14M14 5v14"/></svg></button>
+  </footer>
   <datalist id="pickList"></datalist>
 </div>
 

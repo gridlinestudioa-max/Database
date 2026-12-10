@@ -201,3 +201,29 @@ mark{background:var(--mark);color:inherit;border-radius:2px;padding:0}
 .tv td.gph:not(.act)::before{position:absolute;left:6px;top:9px}
 .tv th{font-family:var(--font)}
 td.gph{z-index:1}
+
+/* Record bar along the bottom */
+.gridwrap{padding-bottom:28px}
+.navbar{flex:none;order:20;display:flex;align-items:center;gap:3px;height:30px;padding:0 10px;border-top:1px solid var(--line2);background:var(--tb-bg);color:var(--tb-ink);font-size:12px;white-space:nowrap;overflow-x:auto}
+.navbar svg{width:14px;height:14px;fill:currentColor;stroke:none}
+.navbar svg .st{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
+.navbar .nl{margin-right:4px;color:var(--muted)}
+.nb{width:22px;height:22px;border:0;padding:0;border-radius:4px;background:transparent;color:inherit;display:inline-grid;place-items:center}
+.nb:hover:not(:disabled){background:var(--hover)}
+.nb:disabled{opacity:.3;cursor:default}
+.nb.nv.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.npos{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;margin:0 2px;border:1px solid var(--line2);border-radius:3px;background:var(--bg);color:var(--ink)}
+.npos input{width:6ch;border:0;padding:0;background:transparent;text-align:right;outline:none}
+.npos:focus-within{border-color:var(--accent)}
+.npos span{color:var(--muted)}
+.nsep{width:1px;height:16px;background:var(--line2);margin:0 8px}
+.nflt{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 6px;border:0;border-radius:4px;background:transparent;color:var(--muted)}
+.nflt .x{fill:none;stroke:var(--danger);stroke-width:2;stroke-linecap:round}
+.nflt.on .x{display:none}
+.nflt.on{color:var(--accent);font-weight:600;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.nflt:hover:not(:disabled){background:var(--hover)}
+.nflt:disabled{cursor:default}
+#navFind{height:22px;width:160px;margin-left:6px;padding:0 6px;border:1px solid var(--line2);border-radius:3px;background:var(--bg);color:var(--ink)}
+.nspace{flex:1;min-width:12px}
+.nview{color:var(--muted);margin-right:6px}
+@media (max-width:640px){.nview,.navbar .nl{display:none}#navFind{width:110px}}
