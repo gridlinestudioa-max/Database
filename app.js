@@ -672,9 +672,9 @@ function paint(){
   grid.style.width=allFixed?total+'px':'100%'; grid.style.minWidth=total+'px';
   /* rows */
   var frag=document.createDocumentFragment(), oi=obsIdx(), obsCol=oi>-1?COLS[oi]:null, obsC=!!obsCol, longC=firstOf('long'), term=state.find;
-  view.forEach(function(r,ri){
-    var tr=el('tr'); if(obsC&&r[obsCol.key]) tr.className='isobs';
-    if(g) tr.append(el('td','rn',String(ri+1)));
+  function rowEl(r,ri,ghost){
+    var tr=el('tr'); if(ghost) tr.className='ghost'; else if(obsC&&r[obsCol.key]) tr.className='isobs';
+    if(g) tr.append(el('td','rn',ghost?'':String(ri+1)));
     COLS.forEach(function(c,ci){
       var td=el('td'); td.dataset.r=ri; td.dataset.c=ci;
       if(c.type==='check'){ td.className=ci===hid?'chk hidc':'chk'; var ck=el('span','ck'); ck.dataset.on=r[c.key]?'1':''; ck.setAttribute('role','checkbox'); ck.setAttribute('aria-checked',r[c.key]?'true':'false'); ck.setAttribute('aria-label',c.label); td.append(ck); }
@@ -687,13 +687,11 @@ function paint(){
       }
       tr.append(td);
     });
-    frag.append(tr);
-  });
-  if(canWrite()){
-    var gr=el('tr','ghost'); if(g) gr.append(el('td','rn','+'));
-    COLS.forEach(function(c,ci){ var td=el('td'); td.dataset.r=view.length; td.dataset.c=ci; if(c.type==='check') td.className='chk'; if(ci===hid) td.classList.add('hidc'); if(ci===0) td.classList.add('gph'); gr.append(td); });
-    frag.append(gr);
+    return tr;
   }
+  view.forEach(function(r,ri){ frag.append(rowEl(r,ri,false)); });
+  /* A blank row at the end: typing in it adds a record */
+  if(canWrite()) frag.append(rowEl({},view.length,true));
   $('#tb').replaceChildren(frag);
   marked=[];
   paintEmpty(); paintFbar(); paintToolbar(); paintStatus();
@@ -775,7 +773,14 @@ function startEdit(r,c,initial){
   if(col.type==='date') ed.placeholder='m/d/yyyy';
   ed.setAttribute('aria-label',col.label);
   ed.value=initial!=null?initial:cur;
+  var spare=null;
+  if(!rec&&td.parentElement.classList.contains('ghost')){
+    spare=td.parentElement.cloneNode(true);
+    Array.prototype.forEach.call(spare.querySelectorAll('[data-r]'),function(x){ x.dataset.r=r+1; x.classList.remove('act','insel'); });
+  }
   td.classList.add('editing'); td.replaceChildren(ed);
+  function growGhost(){ if(spare&&ed.value!==''&&!spare.parentElement){ td.parentElement.after(spare); td.parentElement.classList.remove('ghost'); } }
+  if(spare){ ed.addEventListener('input',growGhost); if(initial) growGhost(); }
   state.editing={r:r,c:c,id:rec?rec.id:null,td:td,ed:ed,quick:initial!=null};
   ed.addEventListener('keydown',edKey);
   ed.addEventListener('blur',function(){ if(state.editing&&state.editing.ed===ed) commitEdit(0,0,true); });
