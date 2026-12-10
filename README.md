@@ -31,8 +31,12 @@ Plain HTML, CSS and JavaScript, no build step.
    same address under *Redirect URLs*. Confirmation and password-reset emails link there.
 4. **Hosting.** Import this repository in Vercel (*Add New → Project*), framework preset
    *Other*, no build command. Every push to `main` redeploys.
-5. **Lock it down.** After you have created your own account, turn off new sign-ups:
-   *Authentication → Sign In / Providers → Allow new users to sign up* → off.
+5. **Sign-ups.** Anyone can create an account from the sign-in screen; each account
+   starts with an empty "Personal Files" database and can never see anyone else's data.
+   Keep *Authentication → Sign In / Providers → Confirm email* on. To close sign-ups,
+   turn off *Allow new users to sign up* on the same page. Supabase's built-in email
+   sends only a few messages an hour; for more, add your own SMTP under
+   *Authentication → Emails → SMTP Settings*.
 
 ## Running it locally
 
