@@ -177,7 +177,7 @@ mark{background:var(--mark);color:inherit;border-radius:2px;padding:0}
 .tv tbody td{background:var(--f-row);border-bottom:1px solid var(--f-sep);padding:4px 3px;cursor:default;white-space:pre-wrap}
 .tv tbody tr td:first-child{padding-left:6px}
 .tv tbody td .cv{position:relative;background:var(--f-box);border:1px solid;border-color:var(--f-dk) var(--f-lt) var(--f-lt) var(--f-dk);min-height:20px;padding:1px 4px;line-height:16px;cursor:text}
-.tv tbody td.lng .cv{min-height:39px}
+.tv tbody td .cv{height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv tr.isobs td.lng .cv{padding-right:130px}
 .tv tbody td.red .cv{color:var(--f-red)}
 .tv tr.isobs td .cv{color:inherit}

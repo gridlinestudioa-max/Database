@@ -636,7 +636,7 @@ function paint(){
       if(c.type==='check'){ td.className=ci===hid?'chk hidc':'chk'; var ck=el('span','ck'); ck.dataset.on=r[c.key]?'1':''; ck.setAttribute('role','checkbox'); ck.setAttribute('aria-checked',r[c.key]?'true':'false'); ck.setAttribute('aria-label',c.label); td.append(ck); }
       else{
         var d=el('div','cv'); d.append(hl(shown(r,c),term)); if(obsC&&r[obsCol.key]&&c===longC) d.prepend(el('span','obs',obsCol.label.toUpperCase())); td.append(d);
-        if(c.type==='long') td.classList.add('lng'); if(c.key==='cad') td.classList.add('red');
+        if(c.type==='long'){ td.classList.add('lng'); if(state.view==='table'&&S(r[c.key])) d.title=S(r[c.key]); } if(c.key==='cad') td.classList.add('red');
         if(ci===anc){ var ol=el('div','obsl'+(ci>0?' ovr':'')), k2=el('span','ck'); k2.dataset.on=r[obsCol.key]?'1':''; k2.dataset.oc=hid;
           k2.setAttribute('role','checkbox'); k2.setAttribute('aria-checked',r[obsCol.key]?'true':'false'); k2.setAttribute('aria-label',obsCol.label);
           ol.append(el('span','ol',obsCol.label+':'),k2); td.append(ol); }
