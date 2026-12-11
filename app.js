@@ -7,7 +7,8 @@ var TYPES={
   long: {label:'Long text',             w:0},
   pick: {label:'Text, with suggestions',w:100},
   date: {label:'Date',                  w:110},
-  check:{label:'Checkbox',              w:80}
+  check:{label:'Checkbox',              w:80},
+  toc:  {label:'Project name (from Contents)',w:200}
 };
 var DEFAULT_COLS=[
   {key:'pre',  label:'Prefix',      type:'text'},
@@ -104,13 +105,13 @@ function clean(r){
   var o={};
   for(var k in r){ if(!Object.prototype.hasOwnProperty.call(r,k)) continue; var v=r[k]; if(typeof v==='string'||typeof v==='boolean'||typeof v==='number') o[k]=v; }
   o.id=S(r.id); o.ts=+r.ts||0; if(r.sample) o.sample=true; else delete o.sample;
-  COLS.forEach(function(c){ if(c.type==='check') o[c.key]=!!r[c.key]; else if(c.type==='date') o[c.key]=parseDate(r[c.key]); else o[c.key]=S(r[c.key]); });
+  COLS.forEach(function(c){ if(c.type==='check') o[c.key]=!!r[c.key]; else if(c.type==='date') o[c.key]=parseDate(r[c.key]); else if(c.type==='toc') o[c.key]=tocName(o); else o[c.key]=S(r[c.key]); });
   return o;
 }
 function rowToRec(row){ var o=Object.assign({},row.data||{}); o.id=row.id; o.ts=+row.ts||0; o.sample=!!row.sample; return clean(o); }
 function recToRow(r,dbId){
   var data={};
-  for(var k in r){ if(!Object.prototype.hasOwnProperty.call(r,k)||RESERVED[k]) continue; var v=r[k]; if(typeof v==='string'||typeof v==='boolean'||typeof v==='number') data[k]=v; }
+  for(var k in r){ if(!Object.prototype.hasOwnProperty.call(r,k)||RESERVED[k]||(COLMAP[k]&&COLMAP[k].type==='toc')) continue; var v=r[k]; if(typeof v==='string'||typeof v==='boolean'||typeof v==='number') data[k]=v; }
   return {id:r.id,database_id:dbId,data:data,ts:Math.round(+r.ts||0),sample:!!r.sample};
 }
 function validCols(a){
@@ -576,11 +577,33 @@ function setFind(v){
 function tocKey(v1,v2){ v1=S(v1).trim().toLowerCase(); return v2==null?v1:v1+'\u0001'+S(v2).trim().toLowerCase(); }
 function tocCfg(){
   var c=curDb&&curDb.contents&&typeof curDb.contents==='object'?curDb.contents:{}, cand=COLS.filter(function(x){return x.type==='text'||x.type==='pick';});
-  var c1=COLMAP[c.c1]&&COLMAP[c.c1].type!=='check'?c.c1:(cand[0]?cand[0].key:(COLS[0]?COLS[0].key:''));
-  var c2=c.c2===''?'':COLMAP[c.c2]&&c.c2!==c1&&COLMAP[c.c2].type!=='check'?c.c2:(cand[1]&&cand[1].key!==c1?cand[1].key:'');
+  var c1=COLMAP[c.c1]&&COLMAP[c.c1].type!=='check'&&COLMAP[c.c1].type!=='toc'?c.c1:(cand[0]?cand[0].key:(COLS[0]?COLS[0].key:''));
+  var c2=c.c2===''?'':COLMAP[c.c2]&&c.c2!==c1&&COLMAP[c.c2].type!=='check'&&COLMAP[c.c2].type!=='toc'?c.c2:(cand[1]&&cand[1].key!==c1?cand[1].key:'');
   var d={}; if(c.d&&typeof c.d==='object') Object.keys(c.d).forEach(function(k){ if(typeof c.d[k]==='string'&&c.d[k]) d[k]=c.d[k]; });
   var names={}; if(c.n&&typeof c.n==='object') Object.keys(c.n).forEach(function(k){ if(typeof c.n[k]==='string') names[k]=c.n[k]; });
   return {c1:c1,c2:c2,d:d,n:names};
+}
+/* "Project Name" column: the Contents description of the row's Category + Project. Worked out, never saved. */
+var tocMemo=null, tocMemoSrc;
+function tocName(r){
+  var src=curDb?curDb.contents:null; if(!tocMemo||tocMemoSrc!==src||tocMemo.cols!==COLS){ tocMemo=tocCfg(); tocMemo.cols=COLS; tocMemoSrc=src; }
+  var t=tocMemo; if(!t.c1||!t.c2) return '';
+  var v1=S(r[t.c1]).trim(), v2=S(r[t.c2]).trim(); return v1&&v2?(t.d[tocKey(v1,v2)]||''):'';
+}
+function tocNameCol(){ return COLS.filter(function(c){return c.type==='toc';})[0]||null; }
+function refreshTocNames(){
+  var tc=COLS.filter(function(c){return c.type==='toc';}); if(!tc.length) return;
+  tocMemo=null; records.forEach(function(r){ tc.forEach(function(c){ r[c.key]=tocName(r); }); });
+  hayCache=new WeakMap(); viewChanged(); resort();
+}
+function setProjName(on){
+  var have=tocNameCol();
+  if(on&&!have){
+    var key='projname', i=2; while(COLMAP[key]) key='projname'+(i++);
+    var lb='Project Name'; i=2; while(labelTaken(lb)) lb='Project Name '+(i++);
+    var a=COLS.slice(), L=a.findIndex(function(c){return c.type==='long';}); a.splice(L>-1?L:a.length,0,{key:key,label:lb,type:'toc'});
+    changeCols(a,'Added the '+lb+' column. It shows the project names from Contents.');
+  } else if(!on&&have) changeCols(COLS.filter(function(c){return c.type!=='toc';}),'Removed the '+have.label+' column.');
 }
 var tocOpenSet=new Set(), tocDirty=false, tocSaving=false, tocAgain=false, tocQ='';
 function toggleToc(){ prefs.tocOpen=!prefs.tocOpen; savePrefs(); renderNow(); if(prefs.tocOpen) setTimeout(function(){ var f=$('#tocQ'); if(f) f.focus(); },0); }
@@ -598,7 +621,7 @@ async function saveToc(cfg){
   }catch(e){ tocMsg(tocOK?'Not saved ('+errText(e)+'). Edit again to retry.':'Not saved: run the updated supabase/schema.sql in Supabase to turn on Contents.'); }
   finally{ tocSaving=false; }
 }
-function paintGridTips(){ if(!state.editing) renderNow(); }
+function paintGridTips(){ refreshTocNames(); if(!state.editing) renderNow(); }
 function setTocText(k,text){
   var cfg=tocCfg(); text=S(text).trim().slice(0,500);
   if(text) cfg.d[k]=text; else delete cfg.d[k];
@@ -622,7 +645,7 @@ function paintToc(force){
   ['#tocC1','#tocC2'].forEach(function(id,i){
     var sl=$(id), cur=i?cfg.c2:cfg.c1, opts=[];
     if(i){ var o0=el('option',null,'(none)'); o0.value=''; opts.push(o0); }
-    COLS.forEach(function(c){ if(c.type==='check'||c.type==='long') return; var o=el('option',null,c.label); o.value=c.key; opts.push(o); });
+    COLS.forEach(function(c){ if(c.type==='check'||c.type==='long'||c.type==='toc') return; var o=el('option',null,c.label); o.value=c.key; opts.push(o); });
     sl.replaceChildren.apply(sl,opts); sl.value=cur; sl.disabled=!w;
   });
   if(!C1){ $('#tocList').replaceChildren(el('p','tocempty','Add a column first.')); return; }
@@ -878,6 +901,7 @@ function paint(){
       else{
         var d=el('div','cv'); d.append(hl(shown(r,c),term)); if(obsC&&r[obsCol.key]&&c===longC) d.prepend(el('span','obs',obsCol.label.toUpperCase())); td.append(d);
         if(!ghost&&tipCols[c.key]){ var tip=tipCols[c.key](r); if(tip) d.title=tip; }
+        if(c.type==='toc'){ td.classList.add('ro'); if(!ghost&&S(r[c.key])) d.title=S(r[c.key]); }
         if(c.type==='long'){ td.classList.add('lng'); if(state.view==='table'&&S(r[c.key])) d.title=S(r[c.key]); } if(c.key==='cad') td.classList.add('red');
         if(ci===anc){ var ol=el('div','obsl'+(ci>0?' ovr':'')), k2=el('span','ck'); k2.dataset.on=r[obsCol.key]?'1':''; k2.dataset.oc=hid;
           k2.setAttribute('role','checkbox'); k2.setAttribute('aria-checked',r[obsCol.key]?'true':'false'); k2.setAttribute('aria-label',obsCol.label);
@@ -977,6 +1001,7 @@ function caretAt(td,x,y){
 function startEdit(r,c,initial,caret){
   if(!canWrite()) return; var col=COLS[c]; if(!col) return;
   if(col.type==='check'){ toggleChecks(r,c,true); return; }
+  if(col.type==='toc'){ if(initial!=null) toast(col.label+' comes from Contents. Change it there (book icon).'); return; }
   var td=cellTd(r,c); if(!td) return;
   closePop(); $('#fh').hidden=true;
   var rec=view[r]||null, cur=rec?(col.type==='date'?fmtDate(rec[col.key]):S(rec[col.key])):'', ed;
@@ -1050,7 +1075,7 @@ function clearRange(){
   if(!canWrite()||!sel) return; var b=box(), ch=[];
   for(var r=b.r1;r<=Math.min(b.r2,view.length-1);r++){
     var x=view[r], nr=Object.assign({},x), any=false;
-    for(var c=b.c1;c<=b.c2;c++){ var col=COLS[c], v=col.type==='check'?false:''; if(nr[col.key]!==v){ nr[col.key]=v; any=true; } }
+    for(var c=b.c1;c<=b.c2;c++){ var col=COLS[c], v=col.type==='check'?false:''; if(col.type==='toc') continue; if(nr[col.key]!==v){ nr[col.key]=v; any=true; } }
     if(any) ch.push([x.id,nr]);
   }
   apply(ch); renderNow();
@@ -1263,7 +1288,7 @@ function paintSettings(){
   if(document.activeElement!==$('#dbName')) $('#dbName').value=curDb?curDb.name:'';
   $('#dbName').disabled=$('#dbDel').disabled=!w;
   /* columns */
-  var list=$('#colList');
+  var list=$('#colList'), tocC2=tocCfg().c2;
   list.replaceChildren.apply(list,COLS.map(function(c,i){
     var row=el('div','colrow');
     var inp=el('input'); inp.type='text'; inp.value=c.label; inp.maxLength=40; inp.dataset.k=c.key; inp.dataset.fk='cn-'+c.key; inp.disabled=!w; inp.setAttribute('aria-label','Name of column '+(i+1));
@@ -1272,6 +1297,8 @@ function paintSettings(){
     dg.title='Digits: numbers typed here are filled with leading zeros to this length (3 turns 1 into 001). Leave empty for none.';
     dg.setAttribute('aria-label','Digits for '+c.label); dg.disabled=!w||!(c.type==='text'||c.type==='pick'); if(dg.disabled&&!(c.type==='text'||c.type==='pick')) dg.style.visibility='hidden';
     row.append(inp,el('span','ty',TYPES[c.type].label),dg,ib('up','▲','Move left',i===0),ib('down','▼','Move right',i===n-1),ib('del','✕','Remove column',n<=1));
+    if(c.key===tocC2){ var pl=el('label','pn'), pc=el('input'); pc.type='checkbox'; pc.className='pnck'; pc.checked=!!tocNameCol(); pc.disabled=!w; pc.dataset.fk='pn';
+      pl.append(pc,document.createTextNode(' Show the project name (from Contents) in a column before the description')); row.append(pl); }
     return row;
   }));
   $('#ncName').disabled=$('#ncType').disabled=$('#ncAdd').disabled=!w;
@@ -1434,7 +1461,7 @@ function wire(){
       clampSel(); paintSel(); paintToolbar(); focusGrid(); return;
     }
     var p=cellFrom(e.target); if(!p) return;
-    var tvEdit=state.view==='table'&&!e.shiftKey&&!e.target.classList.contains('ck')&&COLS[p.c]&&COLS[p.c].type!=='check'&&canWrite();
+    var tvEdit=state.view==='table'&&!e.shiftKey&&!e.target.classList.contains('ck')&&COLS[p.c]&&COLS[p.c].type!=='check'&&COLS[p.c].type!=='toc'&&canWrite();
     var at=tvEdit?caretAt(p.td,e.clientX,e.clientY):null;
     if(state.editing) commitEdit();
     if(tvEdit){ e.preventDefault(); closePop(); setSel(p.r,p.c,false,true); dragging=false; var td2=cellTd(p.r,p.c); if(td2) startEdit(p.r,p.c,null,at); return; }
@@ -1563,9 +1590,9 @@ function wire(){
     changeCols(COLS.map(function(c){ return Object.assign({},c,{u:!!cur[c.key]}); })); });
 
   /* settings: columns */
-  var nt=$('#ncType'); Object.keys(TYPES).forEach(function(k){var o=el('option',null,TYPES[k].label); o.value=k; nt.append(o);});
-  $('#colList').addEventListener('change',function(e){ var t=e.target; if(t.tagName!=='INPUT') return; if(t.classList.contains('dg')) setDigits(t.dataset.k,t.value); else renameCol(t.dataset.k,t.value); });
-  $('#colList').addEventListener('keydown',function(e){ if(e.target.tagName==='INPUT'&&e.key==='Enter'){e.preventDefault(); if(e.target.classList.contains('dg')) setDigits(e.target.dataset.k,e.target.value); else renameCol(e.target.dataset.k,e.target.value);} });
+  var nt=$('#ncType'); Object.keys(TYPES).forEach(function(k){ if(k==='toc') return; var o=el('option',null,TYPES[k].label); o.value=k; nt.append(o);});
+  $('#colList').addEventListener('change',function(e){ var t=e.target; if(t.tagName!=='INPUT') return; if(t.classList.contains('pnck')){ setProjName(t.checked); return; } if(t.classList.contains('dg')) setDigits(t.dataset.k,t.value); else renameCol(t.dataset.k,t.value); });
+  $('#colList').addEventListener('keydown',function(e){ if(e.target.tagName==='INPUT'&&e.target.type!=='checkbox'&&e.key==='Enter'){e.preventDefault(); if(e.target.classList.contains('dg')) setDigits(e.target.dataset.k,e.target.value); else renameCol(e.target.dataset.k,e.target.value);} });
   $('#colList').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b||b.disabled) return;
     if(b.dataset.act==='up') moveCol(b.dataset.k,-1); else if(b.dataset.act==='down') moveCol(b.dataset.k,1); else if(b.dataset.act==='del') removeCol(b.dataset.k); });
   $('#ncAdd').addEventListener('click',addCol);

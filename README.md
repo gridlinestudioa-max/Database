@@ -57,6 +57,9 @@ Add `http://localhost:3000` to Supabase's *Redirect URLs* if you use sign-in lin
 - Contents (book icon) lists each category and its projects with a description you
   type in. Descriptions are stored on the database row (`contents` column, added by
   `supabase/schema.sql`) and show when you hover over those cells.
+- Settings → Columns: tick "Show the project name…" (on the project column's row) to add a
+  read-only Project Name column before Description. It shows the Contents description for
+  each row's category + project, updates when Contents changes, and is never saved per record.
 - Toolbar layout, colours, view and sort are saved per account in the `user_settings`
   table. If that table is missing (an older setup), they are kept in the browser only:
   re-run `supabase/schema.sql` to add it. The script is safe to run again.
