@@ -265,7 +265,7 @@ function findClash(changes){
 }
 function clashToast(c){
   var uc=uniqCols(), num=uShow(c.rec,uc), other=c.other;
-  toast('File number '+num+' is already used. Each '+uc.map(function(x){return x.label;}).join(' + ')+' combination must be unique.','Show it',function(){
+  toast('File number '+num+' is now used more than once (row marked red).','Show other',function(){
     if(!other) return;
     var i=view.indexOf(byId.get(other.id));
     if(i<0){ state.filters=[]; state.find=''; setFind(''); i=view.indexOf(byId.get(other.id)); }
@@ -276,7 +276,7 @@ function clashToast(c){
 function apply(changes,noUndo){
   if(!changes.length) return true;
   var clash=findClash(changes.map(function(p){return [p[0],p[1]?clean(p[1]):null];}));
-  if(clash){ clashToast(clash); return false; }
+  if(clash) setTimeout(function(){ clashToast(clash); },0); /* allowed, but the rows turn red */
   var before=[], after=[], map=new Map();
   changes.forEach(function(p){ var nr=p[1]?clean(p[1]):null; before.push([p[0],byId.get(p[0])||null]); after.push([p[0],nr]); map.set(p[0],nr); });
   var out=[];
@@ -423,10 +423,16 @@ function passFilter(r,f){
   return matchCol(r,c,f);
 }
 function resort(){
-  var s=state.sort&&COLMAP[state.sort.k]?state.sort:null, arr=records.slice();
+  var s=state.sort&&COLMAP[state.sort.k]?state.sort:null, arr=records.slice(), keys=[];
+  if(s){
+    keys.push(COLMAP[s.k]);
+    /* sorting by part of the file number also sorts by its other parts: 03-002-005, 03-004-001, 04-001-002 */
+    var uc=uniqCols(), i=uc.indexOf(COLMAP[s.k]);
+    if(i>-1) uc.slice(i+1).concat(uc.slice(0,i)).forEach(function(c){keys.push(c);});
+  }
   arr.sort(function(a,b){
-    if(s){
-      var c=COLMAP[s.k], va=val(a,c), vb=val(b,c), r=0;
+    for(var j=0;j<keys.length;j++){
+      var c=keys[j], va=val(a,c), vb=val(b,c), r=0;
       if(c.type==='check') r=((va?1:0)-(vb?1:0))*s.d;
       else{ var ea=!va, eb=!vb; if(ea&&!eb) return 1; if(eb&&!ea) return -1; if(!ea) r=(c.type==='date'?(va<vb?-1:va>vb?1:0):coll.compare(va,vb))*s.d; }
       if(r) return r;
@@ -852,13 +858,13 @@ function paint(){
   if(tc.c2) tipCols[tc.c2]=function(r){ var a=tc.d[tocKey(S(r[tc.c1]),S(r[tc.c2]))]; return a?(tc.d[tocKey(S(r[tc.c1]))]?tc.d[tocKey(S(r[tc.c1]))]+' › ':'')+a:''; };
   function rowEl(r,ri,ghost){
     var tr=el('tr'); if(ghost) tr.className='ghost'; else if(obsC&&r[obsCol.key]) tr.className='isobs';
+    if(!ghost&&dupIds.has(r.id)){ tr.classList.add('duprow'); tr.title='This file number ('+uShow(r,di.uc)+') is used more than once'; }
     if(g) tr.append(el('td','rn',ghost?'':String(ri+1)));
     COLS.forEach(function(c,ci){
       var td=el('td'); td.dataset.r=ri; td.dataset.c=ci;
       if(c.type==='check'){ td.className=ci===hid?'chk hidc':'chk'; var ck=el('span','ck'); ck.dataset.on=r[c.key]?'1':''; ck.setAttribute('role','checkbox'); ck.setAttribute('aria-checked',r[c.key]?'true':'false'); ck.setAttribute('aria-label',c.label); td.append(ck); }
       else{
         var d=el('div','cv'); d.append(hl(shown(r,c),term)); if(obsC&&r[obsCol.key]&&c===longC) d.prepend(el('span','obs',obsCol.label.toUpperCase())); td.append(d);
-        if(!ghost&&dupIds.has(r.id)&&uSet[c.key]){ td.classList.add('dup'); d.title='This file number is used more than once'; }
         if(!ghost&&tipCols[c.key]){ var tip=tipCols[c.key](r); if(tip) d.title=tip; }
         if(c.type==='long'){ td.classList.add('lng'); if(state.view==='table'&&S(r[c.key])) d.title=S(r[c.key]); } if(c.key==='cad') td.classList.add('red');
         if(ci===anc){ var ol=el('div','obsl'+(ci>0?' ovr':'')), k2=el('span','ck'); k2.dataset.on=r[obsCol.key]?'1':''; k2.dataset.oc=hid;
@@ -1172,11 +1178,9 @@ function doImport(){
   var text=$('#ioText').value; if(!text.trim()){ioMsg('Choose a file or paste some rows first.'); return;}
   var recs=rowsToRecords(parseCSV(text));
   if(!recs.length){ioMsg('No usable rows found. Check that the first row holds column names.'); return;}
-  var info=dupInfo(), used=new Set(info.map.keys()), keep=[], skipped=0;
-  recs.forEach(function(r){ var k=ukey(r,info.uc); if(k!=null&&used.has(k)){ skipped++; return; } if(k!=null) used.add(k); keep.push(r); });
-  if(!keep.length){ ioMsg('Nothing imported: all '+skipped+' rows have file numbers that are already used.'); return; }
+  var keep=recs;
   apply(keep.map(function(r){return [r.id,r];})); pin=new Set(); resort();
-  $('#ioText').value=''; $('#ioFile').value=''; ioMsg('Imported '+keep.length+' records.'+(skipped?' Skipped '+skipped+' whose file number is already used.':'')); renderNow(); paintSettings();
+  $('#ioText').value=''; $('#ioFile').value=''; var nd=dupInfo().ids.size; ioMsg('Imported '+keep.length+' records.'+(nd?' '+nd+' records now share a file number (shown in red).':'')); renderNow(); paintSettings();
 }
 
 /* ================= Settings dialog ================= */
