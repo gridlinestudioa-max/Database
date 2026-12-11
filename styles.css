@@ -259,3 +259,11 @@ mark{background:var(--mark);color:inherit;border-radius:2px;padding:0}
 :root{--xh:color-mix(in srgb,var(--accent) 8%,var(--bg))}
 .tv{--xh:color-mix(in srgb,var(--accent) 14%,var(--f-row))}
 #tb tr.xrow td:not(.insel):not(.rn){background:var(--xh)}
+
+/* Unique file number */
+.uqlist{display:flex;flex-wrap:wrap;gap:4px 16px;margin:4px 0}
+#uqMsg .okt{color:var(--ok)}
+td.dup .cv{color:var(--danger)}
+.tv td.dup .cv{border-color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger)}
+.sv td.dup{background:color-mix(in srgb,var(--danger) 10%,var(--bg))}
+td.editing.bad .ed{box-shadow:inset 0 0 0 2px var(--danger)!important;border-color:var(--danger)!important}

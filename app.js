@@ -117,12 +117,12 @@ function validCols(a){
   a.forEach(function(c){
     if(!c||typeof c.key!=='string'||!/^[a-z][a-z0-9_]{0,31}$/.test(c.key)||RESERVED[c.key]||seen[c.key]||!TYPES[c.type]) return;
     var lb=S(c.label).trim().slice(0,40); if(!lb) return;
-    var o={key:c.key,label:lb,type:c.type}; if(+c.w>=40&&+c.w<=1200) o.w=Math.round(+c.w);
+    var o={key:c.key,label:lb,type:c.type}; if(+c.w>=40&&+c.w<=1200) o.w=Math.round(+c.w); if(typeof c.u==='boolean') o.u=c.u;
     seen[c.key]=1; out.push(o);
   });
   return out.length?out:null;
 }
-function plainCols(){return COLS.map(function(c){var o={key:c.key,label:c.label,type:c.type}; if(c.w) o.w=c.w; return o;});}
+function plainCols(){return COLS.map(function(c){var o={key:c.key,label:c.label,type:c.type}; if(c.w) o.w=c.w; if(typeof c.u==='boolean') o.u=c.u; return o;});}
 function firstOf(type){for(var i=0;i<COLS.length;i++) if(COLS[i].type===type) return COLS[i]; return null;}
 function tsvCell(v){v=S(v); return /[\t\n\r"]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 function parseTSV(t){
@@ -203,9 +203,9 @@ function applyPrefs(){
 /* ================= Columns ================= */
 function setCols(list){
   if(state.editing) commitEdit();
-  COLS=list.map(function(c){var o={key:c.key,label:c.label,type:c.type}; if(c.w) o.w=c.w; return o;});
+  COLS=list.map(function(c){var o={key:c.key,label:c.label,type:c.type}; if(c.w) o.w=c.w; if(typeof c.u==='boolean') o.u=c.u; return o;});
   COLMAP={}; COLS.forEach(function(c){COLMAP[c.key]=c;});
-  state.filters=state.filters.filter(function(f){return f.key==='*'||COLMAP[f.key];});
+  state.filters=state.filters.filter(function(f){return f.key==='*'||f.key==='__dup'||COLMAP[f.key];});
   if(state.sort&&!COLMAP[state.sort.k]) state.sort=null;
   records=records.map(clean); rebuildIndex(); hayCache=new WeakMap(); resort();
   if(!$('#ov').hidden) paintSettings();
@@ -229,10 +229,54 @@ function changeCols(list,msg,undoFn){
 }
 
 /* ================= Records: in memory, saved to Supabase in batches ================= */
-function rebuildIndex(){ byId=new Map(records.map(function(r){return [r.id,r];})); viewDirty=true; }
+function rebuildIndex(){ byId=new Map(records.map(function(r){return [r.id,r];})); viewDirty=true; dupCache=null; }
+
+/* ===== Unique file number: the columns ticked in Settings together must not repeat ===== */
+var dupCache=null;
+function uniqCols(){
+  var ok=function(c){return c.type==='text'||c.type==='pick'||c.type==='date';};
+  if(COLS.some(function(c){return typeof c.u==='boolean';})) return COLS.filter(function(c){return c.u&&ok(c);});
+  return COLS.filter(function(c){return c.type==='text'||c.type==='pick';}).slice(0,3); /* default: first three text columns */
+}
+/* null when any part is empty: records with a part missing are not checked */
+function ukey(r,uc){ var parts=[]; for(var i=0;i<uc.length;i++){ var v=S(r[uc[i].key]).trim().toLowerCase(); if(!v) return null; parts.push(v); } return uc.length?parts.join('\u0001'):null; }
+function uShow(r,uc){ return uc.map(function(c){return shown(r,c).trim();}).join('-'); }
+function dupInfo(){
+  if(dupCache) return dupCache;
+  var uc=uniqCols(), m=new Map(), ids=new Set();
+  records.forEach(function(r){ var k=ukey(r,uc); if(k==null) return; var a=m.get(k); if(a) a.push(r.id); else m.set(k,[r.id]); });
+  m.forEach(function(a){ if(a.length>1) a.forEach(function(id){ids.add(id);}); });
+  dupCache={uc:uc,map:m,ids:ids}; return dupCache;
+}
+/* Returns the first clash a set of changes would create, or null. Records whose number did not change are not checked. */
+function findClash(changes){
+  var info=dupInfo(), uc=info.uc; if(!uc.length) return null;
+  var changing=new Set(changes.map(function(p){return p[0];})), seen=new Map();
+  for(var i=0;i<changes.length;i++){
+    var id=changes[i][0], nr=changes[i][1]; if(!nr) continue;
+    var k=ukey(nr,uc); if(k==null) continue;
+    var old=byId.get(id); if(old&&ukey(old,uc)===k) { seen.set(k,id); continue; }
+    if(seen.has(k)) return {rec:nr,other:byId.get(seen.get(k))||nr};
+    var hit=(info.map.get(k)||[]).filter(function(x){return x!==id&&!changing.has(x);});
+    if(hit.length) return {rec:nr,other:byId.get(hit[0])};
+    seen.set(k,id);
+  }
+  return null;
+}
+function clashToast(c){
+  var uc=uniqCols(), num=uShow(c.rec,uc), other=c.other;
+  toast('File number '+num+' is already used. Each '+uc.map(function(x){return x.label;}).join(' + ')+' combination must be unique.','Show it',function(){
+    if(!other) return;
+    var i=view.indexOf(byId.get(other.id));
+    if(i<0){ state.filters=[]; state.find=''; setFind(''); i=view.indexOf(byId.get(other.id)); }
+    if(i>-1){ setSel(i,COLS.indexOf(uc[0])); focusGrid(); }
+  });
+}
 /* Every record change goes through apply(): [[id, record or null], ...]. One call = one undo step. */
 function apply(changes,noUndo){
-  if(!changes.length) return;
+  if(!changes.length) return true;
+  var clash=findClash(changes.map(function(p){return [p[0],p[1]?clean(p[1]):null];}));
+  if(clash){ clashToast(clash); return false; }
   var before=[], after=[], map=new Map();
   changes.forEach(function(p){ var nr=p[1]?clean(p[1]):null; before.push([p[0],byId.get(p[0])||null]); after.push([p[0],nr]); map.set(p[0],nr); });
   var out=[];
@@ -242,9 +286,10 @@ function apply(changes,noUndo){
   after.forEach(function(p){ pending.set(p[0],{op:p[1]?'up':'del',v:++wseq}); if(p[1]) pin.add(p[0]); });
   if(!noUndo){ undoStack.push({before:before,after:after}); if(undoStack.length>200) undoStack.shift(); redoStack=[]; }
   failed=false; setSave('saving'); clearTimeout(flushT); flushT=setTimeout(flush,400);
+  return true;
 }
-function undo(){ if(state.editing) commitEdit(); if(!canWrite()) return; var u=undoStack.pop(); if(!u) return; apply(u.before,true); redoStack.push(u); renderNow(); }
-function redo(){ if(state.editing) commitEdit(); if(!canWrite()) return; var u=redoStack.pop(); if(!u) return; apply(u.after,true); undoStack.push(u); renderNow(); }
+function undo(){ if(state.editing) commitEdit(); if(!canWrite()) return; var u=undoStack.pop(); if(!u) return; if(apply(u.before,true)) redoStack.push(u); else undoStack.push(u); renderNow(); }
+function redo(){ if(state.editing) commitEdit(); if(!canWrite()) return; var u=redoStack.pop(); if(!u) return; if(apply(u.after,true)) undoStack.push(u); else redoStack.push(u); renderNow(); }
 async function flush(){
   if(flushing||!curDb||!pending.size) return; flushing=true; failed=false;
   var dbId=curDb.id;
@@ -371,6 +416,7 @@ function opMatch(t,op,v){
 }
 function matchCol(r,c,f){ var t=texts(r,c), neg=f.op==='not'||f.op==='blank'; return neg?t.every(function(x){return opMatch(x,f.op,f.val);}):t.some(function(x){return opMatch(x,f.op,f.val);}); }
 function passFilter(r,f){
+  if(f.key==='__dup') return dupInfo().ids.has(r.id);
   if(f.key==='*'){ var cs=COLS.filter(function(c){return c.type!=='check';}), neg=f.op==='not'||f.op==='blank'; return neg?cs.every(function(c){return matchCol(r,c,f);}):cs.some(function(c){return matchCol(r,c,f);}); }
   var c=COLMAP[f.key]; if(!c) return true;
   if(c.type==='check') return f.op==='on'?!!r[c.key]:!r[c.key];
@@ -749,6 +795,7 @@ function buildFilterPop(p){
   setTimeout(function(){ if(!vi.hidden){ vi.focus(); vi.select(); } else os.focus(); },0);
 }
 function filterText(f){
+  if(f.key==='__dup') return 'Duplicate file numbers';
   var c=f.key==='*'?{label:'Any column'}:COLMAP[f.key]||{label:'?'};
   var op=(OPS.concat(CHECK_OPS).filter(function(x){return x[0]===f.op;})[0]||['',''])[1];
   return c.label+' '+op+(f.val?' "'+f.val+'"':'');
@@ -799,6 +846,7 @@ function paint(){
   grid.style.width=allFixed?total+'px':'100%'; grid.style.minWidth=total+'px';
   /* rows */
   var frag=document.createDocumentFragment(), oi=obsIdx(), obsCol=oi>-1?COLS[oi]:null, obsC=!!obsCol, longC=firstOf('long'), term=state.find;
+  var di=dupInfo(), dupIds=di.ids, uSet={}; di.uc.forEach(function(c){uSet[c.key]=1;});
   var tc=tocCfg(), tipCols={};
   if(tc.c1) tipCols[tc.c1]=function(r){ return tc.d[tocKey(S(r[tc.c1]))]||''; };
   if(tc.c2) tipCols[tc.c2]=function(r){ var a=tc.d[tocKey(S(r[tc.c1]),S(r[tc.c2]))]; return a?(tc.d[tocKey(S(r[tc.c1]))]?tc.d[tocKey(S(r[tc.c1]))]+' › ':'')+a:''; };
@@ -810,6 +858,7 @@ function paint(){
       if(c.type==='check'){ td.className=ci===hid?'chk hidc':'chk'; var ck=el('span','ck'); ck.dataset.on=r[c.key]?'1':''; ck.setAttribute('role','checkbox'); ck.setAttribute('aria-checked',r[c.key]?'true':'false'); ck.setAttribute('aria-label',c.label); td.append(ck); }
       else{
         var d=el('div','cv'); d.append(hl(shown(r,c),term)); if(obsC&&r[obsCol.key]&&c===longC) d.prepend(el('span','obs',obsCol.label.toUpperCase())); td.append(d);
+        if(!ghost&&dupIds.has(r.id)&&uSet[c.key]){ td.classList.add('dup'); d.title='This file number is used more than once'; }
         if(!ghost&&tipCols[c.key]){ var tip=tipCols[c.key](r); if(tip) d.title=tip; }
         if(c.type==='long'){ td.classList.add('lng'); if(state.view==='table'&&S(r[c.key])) d.title=S(r[c.key]); } if(c.key==='cad') td.classList.add('red');
         if(ci===anc){ var ol=el('div','obsl'+(ci>0?' ovr':'')), k2=el('span','ck'); k2.dataset.on=r[obsCol.key]?'1':''; k2.dataset.oc=hid;
@@ -922,14 +971,16 @@ function startEdit(r,c,initial){
   ed.focus();
   if(initial==null&&ed.select) ed.select(); else { var L=ed.value.length; try{ed.setSelectionRange(L,L);}catch(e){} }
 }
-function commitEdit(dr,dc,blurred){
+function commitEdit(dr,dc,blurred,keep){
   var e=state.editing; if(!e) return; state.editing=null;
   var col=COLS[e.c];
   if(col){
     var raw=e.ed.value, v=convert(raw,col), rec=e.id?byId.get(e.id):null;
     if(col.type==='date'&&raw.trim()&&!v) toast("Couldn't read that date. Use a form like 7/30/2026.");
-    if(rec){ if(v!==S(rec[col.key])){ var nr=Object.assign({},rec); nr[col.key]=v; apply([[rec.id,nr]]); } }
-    else if(!e.id&&v!==''){ var n=blankRec(Date.now()); n[col.key]=v; apply([[n.id,n]]); }
+    var okd=true;
+    if(rec){ if(v!==S(rec[col.key])){ var nr=Object.assign({},rec); nr[col.key]=v; okd=apply([[rec.id,nr]]); } }
+    else if(!e.id&&v!==''){ var n=blankRec(Date.now()); n[col.key]=v; okd=apply([[n.id,n]]); }
+    if(!okd&&keep){ renderNow(); sel={ar:e.r,ac:e.c,br:e.r,bc:e.c}; paintSel(); startEdit(e.r,e.c,raw); if(state.editing) state.editing.td.classList.add('bad'); return; }
   }
   renderNow();
   sel={ar:e.r,ac:e.c,br:e.r,bc:e.c};
@@ -940,11 +991,11 @@ function cancelEdit(){ if(!state.editing) return; state.editing=null; renderNow(
 function edKey(e){
   var ed=state.editing; if(!ed) return; var col=COLS[ed.c];
   if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); cancelEdit(); return; }
-  if(e.key==='Enter'&&!(col.type==='long'&&(e.shiftKey||e.altKey))){ e.preventDefault(); commitEdit(e.shiftKey?-1:1,0); return; }
-  if(e.key==='Tab'){ e.preventDefault(); commitEdit(0,e.shiftKey?-1:1); return; }
+  if(e.key==='Enter'&&!(col.type==='long'&&(e.shiftKey||e.altKey))){ e.preventDefault(); commitEdit(e.shiftKey?-1:1,0,false,true); return; }
+  if(e.key==='Tab'){ e.preventDefault(); commitEdit(0,e.shiftKey?-1:1,false,true); return; }
   if(ed.quick&&col.type!=='long'){
     var k={ArrowDown:[1,0],ArrowUp:[-1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];
-    if(k){ e.preventDefault(); commitEdit(k[0],k[1]); }
+    if(k){ e.preventDefault(); commitEdit(k[0],k[1],false,true); }
   }
 }
 function distinct(k){ var m=new Set(); records.forEach(function(r){var v=S(r[k]); if(v) m.add(v);}); return Array.from(m).sort(function(a,b){return coll.compare(a,b);}).slice(0,300); }
@@ -1121,8 +1172,11 @@ function doImport(){
   var text=$('#ioText').value; if(!text.trim()){ioMsg('Choose a file or paste some rows first.'); return;}
   var recs=rowsToRecords(parseCSV(text));
   if(!recs.length){ioMsg('No usable rows found. Check that the first row holds column names.'); return;}
-  apply(recs.map(function(r){return [r.id,r];})); pin=new Set(); resort();
-  $('#ioText').value=''; $('#ioFile').value=''; ioMsg('Imported '+recs.length+' records.'); renderNow(); paintSettings();
+  var info=dupInfo(), used=new Set(info.map.keys()), keep=[], skipped=0;
+  recs.forEach(function(r){ var k=ukey(r,info.uc); if(k!=null&&used.has(k)){ skipped++; return; } if(k!=null) used.add(k); keep.push(r); });
+  if(!keep.length){ ioMsg('Nothing imported: all '+skipped+' rows have file numbers that are already used.'); return; }
+  apply(keep.map(function(r){return [r.id,r];})); pin=new Set(); resort();
+  $('#ioText').value=''; $('#ioFile').value=''; ioMsg('Imported '+keep.length+' records.'+(skipped?' Skipped '+skipped+' whose file number is already used.':'')); renderNow(); paintSettings();
 }
 
 /* ================= Settings dialog ================= */
@@ -1134,6 +1188,22 @@ function openSet(focus){
   if(focus==='db') $('#dbNew').focus(); else $('#dclose').focus();
 }
 function closeSet(){ $('#ov').hidden=true; focusGrid(); }
+function paintUniq(){
+  var box=$('#uqList'), uc=uniqCols(), w=canWrite(), set={}; uc.forEach(function(c){set[c.key]=1;});
+  box.replaceChildren.apply(box,COLS.filter(function(c){return c.type==='text'||c.type==='pick'||c.type==='date';}).map(function(c){
+    var l=el('label','chkl'), cb=el('input'); cb.type='checkbox'; cb.checked=!!set[c.key]; cb.dataset.k=c.key; cb.disabled=!w; cb.dataset.fk='uq-'+c.key;
+    l.append(cb,document.createTextNode(' '+c.label)); return l;
+  }));
+  var m=$('#uqMsg'); m.replaceChildren();
+  if(!uc.length){ m.textContent='Off: no columns ticked, so numbers may repeat.'; return; }
+  var di=dupInfo(), n=di.ids.size;
+  m.append(document.createTextNode('File number = '+uc.map(function(c){return c.label;}).join(' + ')+'. '));
+  if(!n){ var ok=el('span','okt','No repeats.'); m.append(ok); return; }
+  m.append(document.createTextNode(n+' records share a number with another record. '));
+  var b=el('button','linkbtn','Show them'); b.type='button';
+  b.addEventListener('click',function(){ state.filters=state.filters.filter(function(f){return f.key!=='__dup';}); state.filters.push({key:'__dup',op:'dup',val:''}); viewChanged(); closeSet(); renderNow(); if(view.length) setSel(0,COLS.indexOf(uc[0])); });
+  m.append(b);
+}
 function paintSettings(){
   if(!prefs) return;
   var ae=document.activeElement, keepId=ae&&ae.dataset&&ae.dataset.fk?ae.dataset.fk:null;
@@ -1169,6 +1239,7 @@ function paintSettings(){
     return row;
   }));
   $('#ncName').disabled=$('#ncType').disabled=$('#ncAdd').disabled=!w;
+  paintUniq();
   $('#ioHint').textContent='The first row should hold column names: '+COLS.map(function(c){return c.label;}).join(', ')+'. Rows are added to this database.';
   $('#exAll').textContent='Download all ('+records.length+')'; $('#exView').textContent='Download current view ('+view.length+')';
   $('#ioGo').disabled=!w; $('#bRmSample').hidden=!records.some(function(r){return r.sample;});
@@ -1433,6 +1504,11 @@ function wire(){
   $('#tbColors').addEventListener('change',function(e){ if(e.target.dataset.ck){ savePrefs(); paintSettings(); } });
   $('#tbColors').addEventListener('click',function(e){ var k=e.target.dataset.ckr; if(!k) return; e.preventDefault(); delete prefs.colors[k]; savePrefs(); applyPrefs(); paintSettings(); });
   $('#tbReset').addEventListener('click',function(){ var d=defaultPrefs(); prefs.tools=d.tools; prefs.pos='top'; prefs.labels=false; prefs.colors={}; savePrefs(); applyPrefs(); paintSettings(); toast('Toolbar reset to default.'); });
+
+  /* settings: unique file number */
+  $('#uqList').addEventListener('change',function(e){ var t=e.target; if(t.type!=='checkbox') return;
+    var cur={}; uniqCols().forEach(function(c){cur[c.key]=1;}); cur[t.dataset.k]=t.checked?1:0;
+    changeCols(COLS.map(function(c){ return Object.assign({},c,{u:!!cur[c.key]}); })); });
 
   /* settings: columns */
   var nt=$('#ncType'); Object.keys(TYPES).forEach(function(k){var o=el('option',null,TYPES[k].label); o.value=k; nt.append(o);});
