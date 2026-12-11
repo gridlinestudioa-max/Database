@@ -606,7 +606,7 @@ function setProjName(on){
   } else if(!on&&have) changeCols(COLS.filter(function(c){return c.type!=='toc';}),'Removed the '+have.label+' column.');
 }
 var tocOpenSet=new Set(), tocDirty=false, tocSaving=false, tocAgain=false, tocQ='';
-function toggleToc(){ prefs.tocOpen=!prefs.tocOpen; savePrefs(); renderNow(); if(prefs.tocOpen) setTimeout(function(){ var f=$('#tocQ'); if(f) f.focus(); },0); }
+function toggleToc(){ prefs.tocOpen=!prefs.tocOpen; savePrefs(); renderNow(); if(prefs.tocOpen) setTimeout(tocMark,0); }
 function tocMsg(t){ var m=$('#tocMsg'); if(m) m.textContent=t||''; }
 async function saveToc(cfg){
   if(!curDb) return;
@@ -638,7 +638,7 @@ function paintToc(force){
   var box=$('#toc'); if(!box) return;
   box.hidden=!prefs||!prefs.tocOpen||!started;
   if(box.hidden) return;
-  if(!force&&box.contains(document.activeElement)&&document.activeElement.tagName!=='BUTTON'&&document.activeElement.id!=='tocQ'){ tocDirty=true; return; }
+  if(!force&&box.contains(document.activeElement)&&document.activeElement.tagName!=='BUTTON'){ tocDirty=true; return; }
   tocDirty=false;
   var cfg=tocCfg(), C1=COLMAP[cfg.c1], C2=cfg.c2?COLMAP[cfg.c2]:null, w=canWrite();
   /* column choosers */
@@ -676,11 +676,23 @@ function paintToc(force){
     frag.append(tocRow(1,g.v,null,g.n,d1,k1,subs.length,open,w));
     if(open) subHits.forEach(function(s){ var k2=tocKey(g.v,s.v); frag.append(tocRow(2,g.v,s.v,s.n,cfg.d[k2]||'',k2,0,false,w)); });
   });
-  if(!shownN) frag.append(el('p','tocempty',q?'Nothing matches "'+tocQ+'".':'No '+C1.label+' values yet. Add one below.'));
+  if(!shownN) frag.append(el('p','tocempty',q?'Nothing matches "'+tocQ+'".':'No '+C1.label+' values yet. Type them in the grid.'));
   $('#tocList').replaceChildren(frag);
   $('#tocHead1').textContent=C1.label; $('#tocHead2').textContent=C2?C2.label:'';
-  $('#tocAdd2').hidden=!C2; $('#tocAdd1').placeholder=C1.label; $('#tocAdd2').placeholder=C2?C2.label+' (optional)':'';
-  Array.prototype.forEach.call(box.querySelectorAll('.tocadd input,.tocadd button'),function(x){x.disabled=!w;});
+  tocMark(true);
+}
+/* Highlight the selected row's path (Category, then Project) in Contents */
+var tocMarkKey='';
+function tocMark(fromPaint){
+  var box=$('#toc'); if(!box||box.hidden) return;
+  var cfg=tocCfg(), r=sel?view[sel.ar]:null, v1=r?S(r[cfg.c1]).trim():'', v2=r&&cfg.c2?S(r[cfg.c2]).trim():'';
+  var k1=v1?tocKey(v1):'', k2=v1&&v2?tocKey(v1,v2):'';
+  if(k2&&!tocOpenSet.has(k1)&&!fromPaint){ tocOpenSet.add(k1); paintToc(); return; }
+  Array.prototype.forEach.call(box.querySelectorAll('.tocrow.on,.tocrow.onp'),function(x){x.classList.remove('on','onp');});
+  if(!k1) { tocMarkKey=''; return; }
+  var e1=box.querySelector('.tocrow.l1[data-k="'+CSS.escape(k1)+'"]'), e2=k2?box.querySelector('.tocrow.l2[data-k="'+CSS.escape(k2)+'"]'):null;
+  if(e1) e1.classList.add(e2?'onp':'on'); if(e2) e2.classList.add('on');
+  var key=k1+'|'+k2; if(key!==tocMarkKey){ tocMarkKey=key; var t=e2||e1; if(t) t.scrollIntoView({block:'nearest'}); }
 }
 function tocRow(level,v1,v2,n,desc,key,nsub,open,w){
   var row=el('div','tocrow l'+level); row.dataset.k=key;
@@ -694,17 +706,6 @@ function tocRow(level,v1,v2,n,desc,key,nsub,open,w){
   inp.dataset.name=v2!=null?v1+'\u0001'+v2:v1;
   inp.setAttribute('aria-label','Description of '+(v2!=null?v1+' / '+v2:v1));
   row.append(tw,code,inp,cnt); return row;
-}
-function tocAddEntry(){
-  var cfg=tocCfg(), a=$('#tocAdd1'), b=$('#tocAdd2'), t=$('#tocAddT'), v1=a.value.trim(), v2=cfg.c2?b.value.trim():'', text=t.value.trim();
-  if(!v1){ tocMsg('Type a '+(COLMAP[cfg.c1]?COLMAP[cfg.c1].label:'value')+' to add.'); a.focus(); return; }
-  if(!text){ tocMsg('Type a description for it.'); t.focus(); return; }
-  var k=v2?tocKey(v1,v2):tocKey(v1); cfg.d[k]=text.slice(0,500);
-  if(!cfg.d[tocKey(v1)]&&v2){ /* keep the parent visible even without its own description */ }
-  cfg.n[k]=v2?v1+'\u0001'+v2:v1;
-  if(v2) tocOpenSet.add(tocKey(v1));
-  a.value=''; b.value=''; t.value=''; tocMsg('');
-  saveToc(cfg); paintToc(true); a.focus();
 }
 
 /* ================= Record bar (bottom) ================= */
@@ -965,6 +966,7 @@ function paintSel(){
     if(multi) for(var c=b.c1;c<=b.c2;c++){ var td=tr.cells[c+g]; if(td){ td.classList.add('insel'); marked.push(td); } }
   }
   var a=cellTd(sel.ar,sel.ac); if(a){ a.classList.add('act'); marked.push(a); }
+  tocMark();
   for(var hc=b.c1;hc<=b.c2;hc++){ var th=$('#hdr').children[hc+g]; if(th) th.classList.add('selcol'); }
   if(state.view==='sheet'&&!state.editing&&b.r2<view.length){
     var end=cellTd(b.r2,b.c2), wrap=$('#gridwrap');
@@ -1546,7 +1548,6 @@ function wire(){
 
   /* contents panel */
   $('#tocX').addEventListener('click',function(){ toggleToc(); focusGrid(); });
-  $('#tocQ').addEventListener('input',function(e){ tocQ=e.target.value; paintToc(); });
   $('#tocList').addEventListener('click',function(e){
     var ex=e.target.closest('.tocex'); if(ex&&ex.dataset.v1!=null){ var k=tocKey(ex.dataset.v1); if(tocOpenSet.has(k)) tocOpenSet.delete(k); else tocOpenSet.add(k); paintToc(); return; }
     var c=e.target.closest('.toccode'); if(c){ tocFilter(c.dataset.v1,c.dataset.v2!=null?c.dataset.v2:null); }
@@ -1557,8 +1558,6 @@ function wire(){
   $('#tocList').addEventListener('keydown',function(e){ if(e.target.classList.contains('tocdesc')&&e.key==='Enter'){ e.preventDefault(); e.target.blur(); } });
   $('#toc').addEventListener('focusout',function(){ setTimeout(function(){ if(tocDirty&&!$('#toc').contains(document.activeElement)) paintToc(); },0); });
   ['#tocC1','#tocC2'].forEach(function(id,i){ $(id).addEventListener('change',function(e){ var cfg=tocCfg(); if(i) cfg.c2=e.target.value; else { cfg.c1=e.target.value; if(cfg.c2===cfg.c1) cfg.c2=''; } tocOpenSet.clear(); saveToc(cfg); paintToc(); }); });
-  $('#tocAddGo').addEventListener('click',tocAddEntry);
-  ['#tocAdd1','#tocAdd2','#tocAddT'].forEach(function(id){ $(id).addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); tocAddEntry(); } }); });
 
   /* record bar */
   $('#navbar').addEventListener('click',function(e){ var b=e.target.closest('[data-nav]'); if(b&&!b.disabled) runNav(b.dataset.nav); });
