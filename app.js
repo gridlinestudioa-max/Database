@@ -826,7 +826,7 @@ function gut(){return state.view==='sheet'?1:0;}
 /* The "Obsolete" checkbox column: key obs, or a checkbox column named Obsolete. */
 function obsIdx(){ return COLS.findIndex(function(c){return c.type==='check'&&(c.key==='obs'||/^obsolete$/i.test(c.label.trim()));}); }
 /* Table view draws that checkbox under the short fields (in the cell left of the first long text), like a form. */
-function hiddenCol(){ return state.view==='table'?obsIdx():-1; }
+function hiddenCol(){ return -1; } /* the Obsolete checkbox is now its own column in both views */
 function anchorIdx(oc){
   var L=COLS.findIndex(function(c){return c.type==='long';}), a=L>0?L-1:-1;
   if(a<0||COLS[a].type==='check'||a===oc) a=COLS.findIndex(function(c,i){return c.type!=='check'&&i!==oc;});

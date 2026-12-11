@@ -193,7 +193,7 @@ mark{background:var(--mark);color:inherit;border-radius:2px;padding:0}
 .tv td.insel .cv{background:color-mix(in srgb,var(--accent) 14%,var(--f-box))}
 .tv td.editing{padding:4px 3px}
 .tv td.editing .ed{min-height:20px;padding:1px 4px;line-height:16px;background:var(--f-box);border:1px solid var(--accent);box-shadow:none}
-.tv td.editing textarea.ed{min-height:39px}
+.tv td.editing textarea.ed{position:absolute;left:3px;top:4px;width:calc(100% - 6px);min-height:58px;z-index:4;box-shadow:0 4px 12px rgba(0,0,0,.15)}
 .tv th{font-family:var(--font)}
 
 /* Record bar along the bottom */
