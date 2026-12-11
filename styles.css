@@ -254,3 +254,8 @@ mark{background:var(--mark);color:inherit;border-radius:2px;padding:0}
 .tocaddr input{flex:1;min-width:0;height:26px;padding:0 6px;border:1px solid var(--line2);border-radius:4px;background:var(--bg)}
 .tocadd .msg{margin:0;min-height:0;font-size:12px;color:var(--danger)}
 @media (max-width:900px){.toc{position:fixed;right:0;top:41px;bottom:31px;z-index:20;width:min(360px,100vw);box-shadow:-6px 0 18px rgba(0,0,0,.12)}}
+
+/* Row and column of the active cell */
+:root{--xh:color-mix(in srgb,var(--accent) 8%,var(--bg))}
+.tv{--xh:color-mix(in srgb,var(--accent) 14%,var(--f-row))}
+#tb tr.xrow td:not(.insel):not(.rn){background:var(--xh)}

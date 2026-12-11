@@ -859,10 +859,14 @@ function setSel(r,c,extend,noScroll){
 }
 function box(){ return {r1:Math.min(sel.ar,sel.br),r2:Math.max(sel.ar,sel.br),c1:Math.min(sel.ac,sel.bc),c2:Math.max(sel.ac,sel.bc)}; }
 function paintSel(){
-  marked.forEach(function(x){ x.classList.remove('act','insel','selrow'); });
+  marked.forEach(function(x){ x.classList.remove('act','insel','selrow','xrow'); });
   Array.prototype.forEach.call($('#hdr').children,function(th){th.classList.remove('selcol');});
   marked=[]; var fh=$('#fh'); fh.hidden=true;
+  /* shade the active cell's row and column */
+  var xs=$('#xhair'); if(!xs){ xs=el('style'); xs.id='xhair'; document.head.append(xs); }
+  xs.textContent=sel?'#tb td[data-c="'+(+sel.ac)+'"]:not(.insel):not(.hidc){background:var(--xh)}':'';
   if(!sel) return;
+  var xr=$('#tb').rows[sel.ar]; if(xr){ xr.classList.add('xrow'); marked.push(xr); }
   var b=box(), multi=b.r1!==b.r2||b.c1!==b.c2, tbody=$('#tb'), g=gut();
   for(var r=b.r1;r<=b.r2;r++){
     var tr=tbody.rows[r]; if(!tr) continue;
