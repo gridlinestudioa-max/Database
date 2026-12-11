@@ -98,7 +98,8 @@ function truthy(v){return /^(1|y|yes|true|x|t|-1|✓|✔|checked)$/i.test(S(v).t
 function val(r,c){ return c.type==='check'?!!r[c.key]:S(r[c.key]); }
 function shown(r,c){ return c.type==='check'?(r[c.key]?'Yes':''):c.type==='date'?fmtDate(r[c.key]):S(r[c.key]); }
 function blankRec(ts){ var o={id:uuid(),ts:ts}; COLS.forEach(function(c){o[c.key]=c.type==='check'?false:'';}); return o; }
-function convert(raw,c){ raw=S(raw); if(c.type==='check') return truthy(raw); if(c.type==='date') return parseDate(raw); if(c.type==='long') return raw.replace(/^\s+|\s+$/g,''); return raw.trim(); }
+function padNum(v,c){ return c&&c.pad&&/^\d+$/.test(v)&&v.length<c.pad?v.padStart(c.pad,'0'):v; }
+function convert(raw,c){ raw=S(raw); if(c.type==='check') return truthy(raw); if(c.type==='date') return parseDate(raw); if(c.type==='long') return raw.replace(/^\s+|\s+$/g,''); return padNum(raw.trim(),c); }
 function clean(r){
   var o={};
   for(var k in r){ if(!Object.prototype.hasOwnProperty.call(r,k)) continue; var v=r[k]; if(typeof v==='string'||typeof v==='boolean'||typeof v==='number') o[k]=v; }
@@ -117,12 +118,12 @@ function validCols(a){
   a.forEach(function(c){
     if(!c||typeof c.key!=='string'||!/^[a-z][a-z0-9_]{0,31}$/.test(c.key)||RESERVED[c.key]||seen[c.key]||!TYPES[c.type]) return;
     var lb=S(c.label).trim().slice(0,40); if(!lb) return;
-    var o={key:c.key,label:lb,type:c.type}; if(+c.w>=40&&+c.w<=1200) o.w=Math.round(+c.w); if(typeof c.u==='boolean') o.u=c.u;
+    var o={key:c.key,label:lb,type:c.type}; if(+c.w>=40&&+c.w<=1200) o.w=Math.round(+c.w); if(typeof c.u==='boolean') o.u=c.u; if(+c.pad>=1&&+c.pad<=12&&(c.type==='text'||c.type==='pick')) o.pad=Math.round(+c.pad);
     seen[c.key]=1; out.push(o);
   });
   return out.length?out:null;
 }
-function plainCols(){return COLS.map(function(c){var o={key:c.key,label:c.label,type:c.type}; if(c.w) o.w=c.w; if(typeof c.u==='boolean') o.u=c.u; return o;});}
+function plainCols(){return COLS.map(function(c){var o={key:c.key,label:c.label,type:c.type}; if(c.w) o.w=c.w; if(typeof c.u==='boolean') o.u=c.u; if(c.pad) o.pad=c.pad; return o;});}
 function firstOf(type){for(var i=0;i<COLS.length;i++) if(COLS[i].type===type) return COLS[i]; return null;}
 function tsvCell(v){v=S(v); return /[\t\n\r"]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 function parseTSV(t){
@@ -203,7 +204,7 @@ function applyPrefs(){
 /* ================= Columns ================= */
 function setCols(list){
   if(state.editing) commitEdit();
-  COLS=list.map(function(c){var o={key:c.key,label:c.label,type:c.type}; if(c.w) o.w=c.w; if(typeof c.u==='boolean') o.u=c.u; return o;});
+  COLS=list.map(function(c){var o={key:c.key,label:c.label,type:c.type}; if(c.w) o.w=c.w; if(typeof c.u==='boolean') o.u=c.u; if(c.pad) o.pad=c.pad; return o;});
   COLMAP={}; COLS.forEach(function(c){COLMAP[c.key]=c;});
   state.filters=state.filters.filter(function(f){return f.key==='*'||f.key==='__dup'||COLMAP[f.key];});
   if(state.sort&&!COLMAP[state.sort.k]) state.sort=null;
@@ -962,7 +963,18 @@ function move(dr,dc,extend){
 }
 
 /* ================= Editing ================= */
-function startEdit(r,c,initial){
+/* Character offset in a cell's text under the mouse, so a click puts the cursor there */
+function caretAt(td,x,y){
+  var cv=td.querySelector('.cv'); if(!cv) return null;
+  var node=null, off=0;
+  if(document.caretRangeFromPoint){ var rg=document.caretRangeFromPoint(x,y); if(rg){ node=rg.startContainer; off=rg.startOffset; } }
+  else if(document.caretPositionFromPoint){ var cp=document.caretPositionFromPoint(x,y); if(cp){ node=cp.offsetNode; off=cp.offset; } }
+  if(!node||!cv.contains(node)) return -1; /* clicked beside the text: cursor at the end */
+  var pre=document.createRange(); pre.setStart(cv,0); pre.setEnd(node,off);
+  var n=pre.toString().length, ob=cv.querySelector('.obs'); if(ob&&pre.intersectsNode(ob)) n-=ob.textContent.length;
+  return Math.max(0,n);
+}
+function startEdit(r,c,initial,caret){
   if(!canWrite()) return; var col=COLS[c]; if(!col) return;
   if(col.type==='check'){ toggleChecks(r,c,true); return; }
   var td=cellTd(r,c); if(!td) return;
@@ -986,7 +998,8 @@ function startEdit(r,c,initial){
   ed.addEventListener('keydown',edKey);
   ed.addEventListener('blur',function(){ if(state.editing&&state.editing.ed===ed) commitEdit(0,0,true); });
   ed.focus();
-  if(initial==null&&ed.select) ed.select(); else { var L=ed.value.length; try{ed.setSelectionRange(L,L);}catch(e){} }
+  if(caret!=null){ var P=caret<0?ed.value.length:Math.min(caret,ed.value.length); try{ed.setSelectionRange(P,P);}catch(e){} }
+  else if(initial==null&&ed.select) ed.select(); else { var L=ed.value.length; try{ed.setSelectionRange(L,L);}catch(e){} }
 }
 function commitEdit(dr,dc,blurred,keep){
   var e=state.editing; if(!e) return; state.editing=null;
@@ -994,6 +1007,11 @@ function commitEdit(dr,dc,blurred,keep){
   if(col){
     var raw=e.ed.value, v=convert(raw,col), rec=e.id?byId.get(e.id):null;
     if(col.type==='date'&&raw.trim()&&!v) toast("Couldn't read that date. Use a form like 7/30/2026.");
+    if(col.pad&&/^\d+$/.test(v)&&v.length>col.pad){
+      toast(col.label+' holds '+col.pad+' digits; '+v+' has '+v.length+'.');
+      if(keep){ renderNow(); sel={ar:e.r,ac:e.c,br:e.r,bc:e.c}; paintSel(); startEdit(e.r,e.c,raw); if(state.editing) state.editing.td.classList.add('bad'); return; }
+      v=rec?S(rec[col.key]):'';
+    }
     var okd=true;
     if(rec){ if(v!==S(rec[col.key])){ var nr=Object.assign({},rec); nr[col.key]=v; okd=apply([[rec.id,nr]]); } }
     else if(!e.id&&v!==''){ var n=blankRec(Date.now()); n[col.key]=v; okd=apply([[n.id,n]]); }
@@ -1250,7 +1268,10 @@ function paintSettings(){
     var row=el('div','colrow');
     var inp=el('input'); inp.type='text'; inp.value=c.label; inp.maxLength=40; inp.dataset.k=c.key; inp.dataset.fk='cn-'+c.key; inp.disabled=!w; inp.setAttribute('aria-label','Name of column '+(i+1));
     function ib(act,txt,label,dis){var b=el('button','ib'+(act==='del'?' del':''),txt); b.type='button'; b.dataset.k=c.key; b.dataset.act=act; b.dataset.fk='c'+act+'-'+c.key; b.title=label; b.setAttribute('aria-label',label+': '+c.label); b.disabled=!w||dis; return b;}
-    row.append(inp,el('span','ty',TYPES[c.type].label),ib('up','▲','Move left',i===0),ib('down','▼','Move right',i===n-1),ib('del','✕','Remove column',n<=1));
+    var dg=el('input','dg'); dg.type='number'; dg.min='1'; dg.max='12'; dg.step='1'; dg.placeholder='—'; dg.value=c.pad||''; dg.dataset.k=c.key; dg.dataset.fk='dg-'+c.key;
+    dg.title='Digits: numbers typed here are filled with leading zeros to this length (3 turns 1 into 001). Leave empty for none.';
+    dg.setAttribute('aria-label','Digits for '+c.label); dg.disabled=!w||!(c.type==='text'||c.type==='pick'); if(dg.disabled&&!(c.type==='text'||c.type==='pick')) dg.style.visibility='hidden';
+    row.append(inp,el('span','ty',TYPES[c.type].label),dg,ib('up','▲','Move left',i===0),ib('down','▼','Move right',i===n-1),ib('del','✕','Remove column',n<=1));
     return row;
   }));
   $('#ncName').disabled=$('#ncType').disabled=$('#ncAdd').disabled=!w;
@@ -1262,6 +1283,19 @@ function paintSettings(){
 }
 function toolsChanged(){ savePrefs(); renderToolbar(); paintSettings(); }
 function labelTaken(lb,exceptKey){lb=lb.toLowerCase(); return COLS.some(function(c){return c.key!==exceptKey&&c.label.toLowerCase()===lb;});}
+function setDigits(k,raw){
+  var c=COLMAP[k]; if(!c) return; var n=parseInt(raw,10); n=n>=1&&n<=12?n:0;
+  if((c.pad||0)===n) return;
+  if(!changeCols(COLS.map(function(x){ if(x.key!==k) return x; var o=Object.assign({},x); if(n) o.pad=n; else delete o.pad; return o; }))) return;
+  if(!n){ colMsg(c.label+': no digit limit.'); return; }
+  var short=records.filter(function(r){ var v=S(r[k]).trim(); return /^\d+$/.test(v)&&v.length<n; });
+  var m=$('#colMsg'); m.replaceChildren(document.createTextNode(c.label+' now holds '+n+' digits: typing 1 gives '+'1'.padStart(n,'0')+'. '));
+  if(short.length){
+    var b=el('button','linkbtn','Also fill '+short.length+' existing '+(short.length===1?'value':'values')+' with leading zeros'); b.type='button';
+    b.addEventListener('click',function(){ var ch=short.map(function(r){ var o=Object.assign({},r); o[k]=S(r[k]).trim().padStart(n,'0'); return [r.id,o]; }); apply(ch); renderNow(); colMsg('Updated '+ch.length+' values in '+c.label+'.'); });
+    m.append(b);
+  }
+}
 function renameCol(k,raw){
   var c=COLMAP[k]; if(!c) return; var lb=S(raw).trim().slice(0,40);
   if(lb===c.label) return;
@@ -1400,7 +1434,10 @@ function wire(){
       clampSel(); paintSel(); paintToolbar(); focusGrid(); return;
     }
     var p=cellFrom(e.target); if(!p) return;
+    var tvEdit=state.view==='table'&&!e.shiftKey&&!e.target.classList.contains('ck')&&COLS[p.c]&&COLS[p.c].type!=='check'&&canWrite();
+    var at=tvEdit?caretAt(p.td,e.clientX,e.clientY):null;
     if(state.editing) commitEdit();
+    if(tvEdit){ e.preventDefault(); closePop(); setSel(p.r,p.c,false,true); dragging=false; var td2=cellTd(p.r,p.c); if(td2) startEdit(p.r,p.c,null,at); return; }
     e.preventDefault(); focusGrid(); closePop();
     setSel(p.r,p.c,e.shiftKey,true); dragging=!e.shiftKey;
     if(e.target.dataset.oc&&!e.shiftKey){ dragging=false; toggleChecks(p.r,+e.target.dataset.oc,true); return; }
@@ -1527,8 +1564,8 @@ function wire(){
 
   /* settings: columns */
   var nt=$('#ncType'); Object.keys(TYPES).forEach(function(k){var o=el('option',null,TYPES[k].label); o.value=k; nt.append(o);});
-  $('#colList').addEventListener('change',function(e){ if(e.target.tagName==='INPUT') renameCol(e.target.dataset.k,e.target.value); });
-  $('#colList').addEventListener('keydown',function(e){ if(e.target.tagName==='INPUT'&&e.key==='Enter'){e.preventDefault(); renameCol(e.target.dataset.k,e.target.value);} });
+  $('#colList').addEventListener('change',function(e){ var t=e.target; if(t.tagName!=='INPUT') return; if(t.classList.contains('dg')) setDigits(t.dataset.k,t.value); else renameCol(t.dataset.k,t.value); });
+  $('#colList').addEventListener('keydown',function(e){ if(e.target.tagName==='INPUT'&&e.key==='Enter'){e.preventDefault(); if(e.target.classList.contains('dg')) setDigits(e.target.dataset.k,e.target.value); else renameCol(e.target.dataset.k,e.target.value);} });
   $('#colList').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b||b.disabled) return;
     if(b.dataset.act==='up') moveCol(b.dataset.k,-1); else if(b.dataset.act==='down') moveCol(b.dataset.k,1); else if(b.dataset.act==='del') removeCol(b.dataset.k); });
   $('#ncAdd').addEventListener('click',addCol);
