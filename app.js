@@ -579,6 +579,8 @@ function tocCfg(){
   var c=curDb&&curDb.contents&&typeof curDb.contents==='object'?curDb.contents:{}, cand=COLS.filter(function(x){return x.type==='text'||x.type==='pick';});
   var c1=COLMAP[c.c1]&&COLMAP[c.c1].type!=='check'&&COLMAP[c.c1].type!=='toc'?c.c1:(cand[0]?cand[0].key:(COLS[0]?COLS[0].key:''));
   var c2=c.c2===''?'':COLMAP[c.c2]&&c.c2!==c1&&COLMAP[c.c2].type!=='check'&&COLMAP[c.c2].type!=='toc'?c.c2:(cand[1]&&cand[1].key!==c1?cand[1].key:'');
+  /* A file number made of only 2 parts (e.g. CAT # + FILE #) has one layer of categories: no sub-list */
+  var uq=uniqCols(); if(uq.length&&uq.length<=2) c2='';
   var d={}; if(c.d&&typeof c.d==='object') Object.keys(c.d).forEach(function(k){ if(typeof c.d[k]==='string'&&c.d[k]) d[k]=c.d[k]; });
   var names={}; if(c.n&&typeof c.n==='object') Object.keys(c.n).forEach(function(k){ if(typeof c.n[k]==='string') names[k]=c.n[k]; });
   return {c1:c1,c2:c2,d:d,n:names};
@@ -587,8 +589,10 @@ function tocCfg(){
 var tocMemo=null, tocMemoSrc;
 function tocName(r){
   var src=curDb?curDb.contents:null; if(!tocMemo||tocMemoSrc!==src||tocMemo.cols!==COLS){ tocMemo=tocCfg(); tocMemo.cols=COLS; tocMemoSrc=src; }
-  var t=tocMemo; if(!t.c1||!t.c2) return '';
-  var v1=S(r[t.c1]).trim(), v2=S(r[t.c2]).trim(); return v1&&v2?(t.d[tocKey(v1,v2)]||''):'';
+  var t=tocMemo; if(!t.c1) return '';
+  var v1=S(r[t.c1]).trim(); if(!v1) return '';
+  if(!t.c2) return t.d[tocKey(v1)]||'';
+  var v2=S(r[t.c2]).trim(); return v2?(t.d[tocKey(v1,v2)]||''):'';
 }
 function tocNameCol(){ return COLS.filter(function(c){return c.type==='toc';})[0]||null; }
 function refreshTocNames(){
@@ -1289,7 +1293,7 @@ function paintSettings(){
   if(document.activeElement!==$('#dbName')) $('#dbName').value=curDb?curDb.name:'';
   $('#dbName').disabled=$('#dbDel').disabled=!w;
   /* columns */
-  var list=$('#colList'), tocC2=tocCfg().c2;
+  var tcf=tocCfg(), tocC2=tcf.c2||tcf.c1, list=$('#colList');
   list.replaceChildren.apply(list,COLS.map(function(c,i){
     var row=el('div','colrow');
     var inp=el('input'); inp.type='text'; inp.value=c.label; inp.maxLength=40; inp.dataset.k=c.key; inp.dataset.fk='cn-'+c.key; inp.disabled=!w; inp.setAttribute('aria-label','Name of column '+(i+1));
@@ -1299,7 +1303,7 @@ function paintSettings(){
     dg.setAttribute('aria-label','Digits for '+c.label); dg.disabled=!w||!(c.type==='text'||c.type==='pick'); if(dg.disabled&&!(c.type==='text'||c.type==='pick')) dg.style.visibility='hidden';
     row.append(inp,el('span','ty',TYPES[c.type].label),dg,ib('up','▲','Move left',i===0),ib('down','▼','Move right',i===n-1),ib('del','✕','Remove column',n<=1));
     if(c.key===tocC2){ var pl=el('label','pn'), pc=el('input'); pc.type='checkbox'; pc.className='pnck'; pc.checked=!!tocNameCol(); pc.disabled=!w; pc.dataset.fk='pn';
-      pl.append(pc,document.createTextNode(' Show the project name (from Contents) in a column before the description')); row.append(pl); }
+      pl.append(pc,document.createTextNode(' Show the '+(tcf.c2?'project':'category')+' name (from Contents) in a column before the description')); row.append(pl); }
     return row;
   }));
   $('#ncName').disabled=$('#ncType').disabled=$('#ncAdd').disabled=!w;
