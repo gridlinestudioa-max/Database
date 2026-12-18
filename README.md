@@ -58,6 +58,8 @@ Add `http://localhost:3000` to Supabase's *Redirect URLs* if you use sign-in lin
   type in. Descriptions are stored on the database row (`contents` column, added by
   `supabase/schema.sql`) and show when you hover over those cells.
   Categories and projects come from the grid; selecting a row highlights its path in Contents.
+- Formula bar (in the toolbar's flexible space): shows the selected cell; click it to edit.
+  Enter saves and moves down, Tab moves right, Esc cancels, Alt+Enter adds a line break.
 - Settings → Columns: tick "Show the project name…" (on the project column's row) to add a
   read-only Project Name column before Description. It shows the Contents description for
   each row's category + project, updates when Contents changes, and is never saved per record.

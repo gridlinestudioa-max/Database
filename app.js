@@ -469,19 +469,63 @@ function hl(text,term){
   return f;
 }
 
+/* ================= Formula bar: edit the selected cell, like Excel / Sheets ================= */
+var fxAt=null;
+function fxEl(){
+  var w=el('span','fxbar'), nm=el('span','fxname'), inp=el('textarea','fxin');
+  nm.id='fxName'; inp.id='fxIn'; inp.rows=1; inp.wrap='off'; inp.autocomplete='off'; inp.spellcheck=false; inp.setAttribute('aria-label','Contents of the selected cell');
+  w.append(nm,el('span','fxlbl','fx'),inp);
+  inp.addEventListener('focus',function(){
+    if(state.editing) commitEdit(0,0,true);
+    if(!sel){ inp.blur(); return; }
+    var col=COLS[sel.ac], rec=view[sel.ar]||null;
+    if(!col||inp.readOnly){ fxAt=null; return; }
+    fxAt={r:sel.ar,c:sel.ac,id:rec?rec.id:null};
+  });
+  inp.addEventListener('input',function(){
+    if(!fxAt) return; if(COLS[fxAt.c]&&COLS[fxAt.c].type!=='long'&&/\n/.test(inp.value)) inp.value=inp.value.replace(/\r?\n/g,' '); var td=cellTd(fxAt.r,fxAt.c), cv=td&&td.querySelector('.cv'); if(cv) cv.textContent=inp.value;
+  });
+  inp.addEventListener('keydown',function(e){
+    if(!fxAt) return;
+    if(e.key==='Enter'&&(e.altKey||e.ctrlKey)){ e.preventDefault(); inp.setRangeText('\n',inp.selectionStart,inp.selectionEnd,'end'); inp.dispatchEvent(new Event('input')); }
+    else if(e.key==='Enter'){ e.preventDefault(); fxCommit(e.shiftKey?-1:1,0); }
+    else if(e.key==='Tab'){ e.preventDefault(); fxCommit(0,e.shiftKey?-1:1); }
+    else if(e.key==='Escape'){ e.preventDefault(); fxAt=null; renderNow(); focusGrid(); }
+  });
+  inp.addEventListener('blur',function(){ if(fxAt) fxCommit(0,0,true); });
+  return w;
+}
+function fxCommit(dr,dc,blurred){
+  var a=fxAt; fxAt=null; if(!a||!canWrite()) return;
+  var td=cellTd(a.r,a.c); if(!td){ renderNow(); return; }
+  state.editing={r:a.r,c:a.c,id:a.id,td:td,ed:$('#fxIn'),quick:false};
+  commitEdit(dr,dc,blurred,false);
+}
+function paintFx(){
+  var inp=$('#fxIn'), nm=$('#fxName'); if(!inp) return;
+  if(document.activeElement===inp&&fxAt) return;
+  var col=sel?COLS[sel.ac]:null, rec=sel?view[sel.ar]:null;
+  if(!col){ inp.value=''; nm.textContent=''; inp.readOnly=true; inp.placeholder=''; return; }
+  nm.textContent=col.label+' '+(sel.ar+1); nm.title=nm.textContent;
+  var ed=state.editing&&state.editing.ed!==inp?state.editing.ed:null;
+  inp.value=ed?ed.value:rec?(col.type==='date'?fmtDate(rec[col.key]):shown(rec,col)):'';
+  inp.readOnly=!canWrite()||col.type==='check'||col.type==='toc';
+  inp.placeholder=rec?'':(inp.readOnly?'':'Type to add a new row');
+}
+
 /* ================= Toolbar ================= */
 function renderToolbar(){
   var bar=$('#toolbar'); if(!prefs) return;
   var findHad=document.activeElement&&document.activeElement.id==='findIn';
   bar.replaceChildren();
-  var prev=null;
+  var prev=null, fxDone=false;
   prefs.tools.forEach(function(t){
     if(!t.on||!TOOLS[t.id]) return;
-    if(t.id==='spacer'){ bar.append(el('span','tspacer')); prev='spacer'; return; }
+    if(t.id==='spacer'){ var sp=el('span','tspacer'); if(!fxDone){ fxDone=true; sp.append(fxEl()); } bar.append(sp); prev='spacer'; return; }
     if(prev&&prev!=='spacer') bar.append(el('span','tsep'));
     bar.append(toolEl(t.id)); prev=t.id;
   });
-  paintToolbar(); paintStatus();
+  paintToolbar(); paintStatus(); paintFx();
   if(findHad&&$('#findIn')) $('#findIn').focus();
 }
 function toolEl(id){
@@ -969,7 +1013,7 @@ function paintSel(){
     if(multi) for(var c=b.c1;c<=b.c2;c++){ var td=tr.cells[c+g]; if(td){ td.classList.add('insel'); marked.push(td); } }
   }
   var a=cellTd(sel.ar,sel.ac); if(a){ a.classList.add('act'); marked.push(a); }
-  tocMark();
+  tocMark(); paintFx();
   for(var hc=b.c1;hc<=b.c2;hc++){ var th=$('#hdr').children[hc+g]; if(th) th.classList.add('selcol'); }
   if(state.view==='sheet'&&!state.editing&&b.r2<view.length){
     var end=cellTd(b.r2,b.c2), wrap=$('#gridwrap');
@@ -1026,6 +1070,7 @@ function startEdit(r,c,initial,caret){
   if(spare){ ed.addEventListener('input',growGhost); if(initial) growGhost(); }
   state.editing={r:r,c:c,id:rec?rec.id:null,td:td,ed:ed,quick:initial!=null};
   ed.addEventListener('keydown',edKey);
+  ed.addEventListener('input',function(){ var f=$('#fxIn'); if(f) f.value=ed.value; }); paintFx();
   ed.addEventListener('blur',function(){ if(state.editing&&state.editing.ed===ed) commitEdit(0,0,true); });
   ed.focus();
   if(caret!=null){ var P=caret<0?ed.value.length:Math.min(caret,ed.value.length); try{ed.setSelectionRange(P,P);}catch(e){} }
@@ -1457,6 +1502,7 @@ function wire(){
   /* grid mouse */
   tbody.addEventListener('mousedown',function(e){
     if(e.button!==0) return;
+    if(fxAt) fxCommit(0,0,true);
     if(state.editing&&state.editing.td.contains(e.target)) return;
     var tr=e.target.closest('tr'); if(!tr) return;
     if(e.target.classList.contains('rn')){
