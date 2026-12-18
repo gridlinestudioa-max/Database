@@ -704,12 +704,7 @@ function paintToc(force){
     var v1=S(r[C1.key]).trim(); if(!v1) return; var g=grp(v1); g.n++;
     if(C2){ var v2=S(r[C2.key]).trim(); if(v2){ var sk=tocKey(v2), s2=g.subs.get(sk); if(!s2){ s2={v:v2,n:0}; g.subs.set(sk,s2); } s2.n++; } }
   });
-  /* entries that have a description but no records yet */
-  Object.keys(cfg.d).forEach(function(k){
-    var parts=k.split('\u0001'), nm=cfg.n[k]||'';
-    var names=nm.split('\u0001'); var g=grp(groups.has(parts[0])?groups.get(parts[0]).v:(names[0]||parts[0]));
-    if(parts.length>1&&C2&&!g.subs.has(parts[1])) g.subs.set(parts[1],{v:names[1]||parts[1],n:0});
-  });
+  /* Only values that are in the grid are listed: a category no row uses any more drops out (its description is kept in case it comes back) */
   var q=tocQ.trim().toLowerCase();
   var list=Array.from(groups.values()).sort(function(a,b){return coll.compare(a.v,b.v);});
   var frag=document.createDocumentFragment(), shownN=0;
